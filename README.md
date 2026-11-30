@@ -104,8 +104,6 @@ wrong assignment.
 
 ## Good to know
 
-- If the settings mention a network port the machine doesn't have, OPNsense will
-  shuffle WAN and LAN on first boot. Keep the names honest.
 - When testing in a virtual machine, take the installer disk out of the VM before
   you boot the installed system. Otherwise the VM may start the installer again.
 - The settings file sits in the open on the stick, so don't put passwords or

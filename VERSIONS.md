@@ -20,6 +20,10 @@ python3 build/make_installer.py --base usb-base.img --output usb-installer.img \
 
 `test/README.md` has the full VM walkthrough.
 
+Automatic port selection was checked on a two-NIC OPNsense VM: with no
+`interfaces` in the profile it picked `wan=vtnet0 lan=vtnet1` and the installed
+system kept that mapping after reboot.
+
 ## Known issues
 
 - **VM boot order.** If the installer disk and the target disk are both attached,
