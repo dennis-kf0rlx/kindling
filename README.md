@@ -127,9 +127,14 @@ The official way is to put a `config.xml` on a second USB stick and use
 OPNsense's importer. It's interactive, but it's supported:
 <https://docs.opnsense.org/manual/install.html>
 
-OPNsense is a trademark of Deciso B.V. This project isn't affiliated with or
-supported by them.
+## Credits
+
+OPNsense is a registered trademark of Deciso B.V. FreeBSD is a registered
+trademark of The FreeBSD Foundation. This project isn't affiliated with, endorsed
+by, or supported by either of them; the names are used only to say what the tool
+works with. It doesn't ship or redistribute any OPNsense or FreeBSD code, only
+the small helpers in this repository.
 
 ## License
 
-BSD-2-Clause, see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE).
