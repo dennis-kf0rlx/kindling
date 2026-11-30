@@ -8,33 +8,46 @@
 
 Build a USB stick that installs OPNsense and sets it up by itself.
 
-You put your settings in a small text file, make the stick, boot the target
-machine from it, and walk away. The stick copies itself onto the machine's disk,
-applies your settings, and switches off.
+## What it does
 
-Unofficial and experimental. It changes a stock OPNsense image, so the finished
-stick no longer matches OPNsense's published checksums. Check your download
-first.
+OPNsense is a free firewall and router system. You install it on a small PC and
+it becomes the box your network goes through. The normal installer asks a lot of
+questions on a monitor and keyboard; this tool answers them for you.
+
+1. You write your settings in a small text file.
+2. You build a USB stick that carries those settings.
+3. You boot the firewall PC from the stick. It copies itself onto the PC's disk,
+   applies the settings, and switches off.
+4. You unplug the stick and start the PC normally. OPNsense is ready.
+
+No Linux skills are needed, and the only command you type is the one that builds
+the stick.
+
+Unofficial and experimental: it changes a downloaded OPNsense image, so the
+finished stick is not byte-identical to OPNsense's official download. That is
+expected.
 
 The result is a normal, unhardened OPNsense box. Read
 [Before you plug it in](#before-you-plug-it-in) before putting it on a network.
 
 ## What you need
 
+- A normal PC or laptop to build the stick (Windows, Linux or macOS)
 - Python 3.9 or newer, nothing else
-- A stock OPNsense **vga** USB image from <https://opnsense.org/download/>: pick
-  `vga` and `amd64`. Nano, ZFS and serial images aren't supported.
-- A USB stick of 4 GB or more
-- Something to write the image with: Rufus or balenaEtcher on Windows, `dd` on
-  Linux or macOS
+- The OPNsense installer image, from <https://opnsense.org/download/> — choose
+  **vga** and **amd64**. The other kinds (nano, ZFS, serial) don't work with
+  this tool.
+- A USB stick of 4 GB or more. Everything on it will be erased.
+- A program to write the image: Rufus or balenaEtcher on Windows, or the `dd`
+  command on Linux and macOS
 
 ## Step 1: get the files
 
-Download this repository from GitHub with **Code → Download ZIP**, then unzip it
-(right-click → Extract All). If you have git, `git clone` works too.
+On GitHub, click **Code → Download ZIP**, then unzip the download (right-click →
+Extract All). If you use git, `git clone` works too.
 
-Download the OPNsense image as well. It arrives as a `.bz2` file, which is a
-compressed disk image.
+Download the OPNsense image too. It arrives as a `.bz2` file. That is one big
+compressed file, not something you open by double-clicking.
 
 ## Step 2: write your settings
 
@@ -51,34 +64,42 @@ this:
 }
 ```
 
-Change the LAN address and range to suit your network, then save the file. You
-don't need to name the network ports: with one built-in port and one USB
-adapter, the built-in port is used for WAN and the USB adapter for LAN. Every
-setting is explained in [Settings reference](#settings-reference).
+Usually you only change the `lan` line: pick the address your firewall should
+have on your own network. `192.168.77.1` is a safe default if you don't care.
+Save the file when you're done.
+
+Leave `"wan": {"mode": "dhcp"}` alone unless your internet provider gave you a
+fixed address. Leave `"target_disk": "auto"` alone unless the PC has more than
+one disk. Every setting is explained in
+[Settings reference](#settings-reference).
 
 ## Step 3: build the installer image
+
+This is the only command you type. It does not change anything outside the
+folder you unzipped.
 
 ### On Windows
 
 1. Install Python from <https://www.python.org/downloads/windows/>. In the
    installer, tick **Add python.exe to PATH** before clicking Install.
-2. Press the Windows key, type `cmd` and open **Command Prompt**. Type
-   `python --version` and press Enter. You should see something like
-   `Python 3.12.4`.
-3. Windows can't open a `.bz2` file by itself. Install 7-Zip from
-   <https://7-zip.org/>, then right-click the OPNsense `.bz2` file and choose
+2. Press the Windows key, type `cmd`, press Enter. A black Command Prompt window
+   opens. Type `python --version` and press Enter. You should see something like
+   `Python 3.12.4`. If you see an error instead, Python did not install properly
+   — reinstall it and make sure the PATH box was ticked.
+3. Windows cannot open the `.bz2` file by itself. Install 7-Zip from
+   <https://7-zip.org/>, then right-click the OPNsense file and choose
    **7-Zip → Extract Here**. You get a `.img` file.
-4. Move that `.img` into the folder where you unzipped this repository.
-5. Open File Explorer in that folder, click the address bar at the top, type
-   `cmd` and press Enter. The Command Prompt opens in the right folder.
-6. Run this, using the real image filename:
+4. Move that `.img` file into the folder you unzipped in step 1.
+5. In that folder, click the address bar at the top of the window, type `cmd`
+   and press Enter. A Command Prompt opens already in the right folder.
+6. Type this, using the real image filename:
 
     ```
     python build\make_installer.py --base OPNsense-26.7-vga-amd64.img --output installer.img
     ```
 
    It takes a few seconds. The last line starts with `[installer] output:` and
-   names your new `installer.img`.
+   names the new file, `installer.img`.
 
 ### On Linux or macOS
 
@@ -93,14 +114,15 @@ Neither platform touches the original image; the tool writes a new file.
 
 ## Step 4: write the stick
 
-Copying the file onto a formatted stick doesn't work. It has to be written as a
-disk image.
+This step erases the stick and turns it into a copy of `installer.img`. Copying
+the file onto a normal stick does not work — it has to be written as a disk
+image.
 
 ### On Windows
 
-Install <https://rufus.ie/> or <https://etcher.balena.io/>. Plug in the stick,
-pick `installer.img`, pick the stick, click Start/Flash and confirm. Everything
-already on the stick is erased.
+Install <https://rufus.ie/> (easy) or <https://etcher.balena.io/>. Plug in the
+stick, pick `installer.img`, pick the stick, click Start or Flash, and confirm
+the warning.
 
 ### On Linux
 
@@ -120,12 +142,17 @@ sudo dd if=installer.img of=/dev/rdisk4 bs=4m
 
 ## Step 5: install
 
-Boot the target machine from the stick. The boot menu is usually F12, F11 or Esc
-during power-on. The installer prints progress and then switches the machine
-off.
+Plug the stick into the firewall PC and switch it on. Right at the start, the
+screen shows a key to press for a **boot menu** — usually F12, F11, F10 or Esc.
+Press it and choose the USB stick. (If the PC starts its usual system instead,
+switch it off and try again; see [Troubleshooting](TROUBLESHOOTING.md).)
 
-Unplug the stick and start the machine normally. OPNsense comes up with your
-settings; the web interface is at the LAN address on port 443.
+The installer prints progress, then the PC switches itself off. Unplug the stick
+and switch the PC on normally. OPNsense starts with your settings.
+
+Open a web browser on a computer connected to the LAN side and go to
+`https://` plus the LAN address you chose, for example `https://192.168.77.1`.
+The login is on the screen in front of you.
 
 ## Settings reference
 
@@ -133,32 +160,34 @@ Everything is optional except the LAN address.
 
 | setting | what it means |
 |---|---|
-| `target_disk` | Which disk to install onto, like `"ada0"`. Leave `"auto"` if there's only one. |
-| `interfaces` | Only needed when the automatic choice is wrong. Names WAN and LAN. |
-| `wan` | `"dhcp"`, or `"static"` with an `ip`, `subnet` and `gateway`. |
-| `lan` | The LAN address, subnet, and the DHCP range to hand out. |
-| `system` | Hostname and domain. |
-| `ssh_pubkey` | Optional line that lets you log in over SSH instead of the console. |
+| `target_disk` | Which disk to install onto, like `"ada0"`. Leave `"auto"` unless the PC has more than one disk. |
+| `interfaces` | Only needed when the automatic port choice is wrong. Names the WAN and LAN ports. |
+| `wan` | The internet side. `"dhcp"` means "ask the provider"; `"static"` means a fixed address with `ip`, `subnet` and `gateway`. |
+| `lan` | The network side: the firewall's own address, the subnet size, and the range of addresses it hands out. |
+| `system` | Hostname (the box's name) and domain. |
+| `ssh_pubkey` | Optional. Lets you log in over SSH instead of the console. |
 | `root_password_hash` | Optional bcrypt hash (`$2y$10$...`) for the root password, so the box isn't left on the stock `opnsense` login. |
-| `shutdown` | `"halt"` (default) or `"reboot"` when the install finishes. |
+| `shutdown` | `"halt"` (switch off, the default) or `"reboot"` when the install finishes. |
 
-If the disk is too small (under about 3 GB) it stops before writing anything.
-If it finds more than one empty disk, it stops and asks you to name one.
+If the disk is too small (under about 3 GB) it stops before writing anything. If
+it finds more than one empty disk, it stops and asks you to name one.
 
 ## Which port is which
 
-With one built-in port and one USB adapter there's nothing to do. The built-in
-port becomes WAN, the USB adapter becomes LAN.
+**WAN** is the port that goes to the internet — usually the built-in network
+socket on the motherboard. **LAN** is the port your own devices plug into — on a
+mini PC that is normally the USB network adapter.
 
-If you have a different layout, the installer prints the ports it found when it
-runs, for example:
+With one built-in port and one USB adapter there's nothing to do; the tool
+picks that way round automatically. If you have a different layout, the
+installer prints the ports it found:
 
 ```
 apply-deploy: auto interfaces wan=re0 lan=ue0
 ```
 
-The names are short: `re0`, `igc0`, `em0` for ports on the board, `ue0` or
-`axge0` for USB adapters. To override the choice, name the two ports in the
+The names are short: `re0`, `igc0`, `em0` are ports on the board, `ue0` or
+`axge0` are USB adapters. To override the choice, name the two ports in the
 settings file:
 
 ```json
@@ -168,13 +197,26 @@ settings file:
 Only WAN and LAN are set here. Any extra ports are configured later in the web
 interface, once the box is running.
 
-If you want to see the names before building the image, boot a stock OPNsense
-stick, log in as `installer`, and run `ifconfig -l`. The output is the list of
-port names.
+To see the names before building the image, boot a stock OPNsense stick, log in
+as `installer`, and run `ifconfig -l`. That lists the port names.
 
 Only name ports the machine actually has. If the settings mention a port that
-isn't there, OPNsense rewrites WAN and LAN on first boot and you end up with the
+isn't there, OPNsense forgets WAN and LAN on first boot and you end up with the
 wrong assignment.
+
+## Words you will see
+
+- **image** — a single file that contains a whole disk, stick included.
+- **flash / write** — copying an image onto a USB stick so the stick behaves
+  like a disk.
+- **boot menu** — the screen at power-on where you pick what to start from.
+- **WAN** — the internet side of the firewall.
+- **LAN** — your own network side.
+- **DHCP** — how devices get addresses automatically.
+- **subnet** — how many addresses are in your network. `24` is the usual home
+  choice.
+- **EFI partition** — a small hidden partition the installer uses to carry its
+  scripts. You never touch it by hand.
 
 ## Good to know
 
