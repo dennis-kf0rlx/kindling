@@ -1,8 +1,10 @@
 # kindling
 
-![Kindling starting a small fire](assets/kindling.jpg)
-
-*Photo: Billy Hathorn, CC BY 3.0, via [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Kindling_for_starting_a_campfire_IMG_2454.JPG).*
+<table align="right"><tr><td>
+<img src="assets/kindling.jpg" width="380" alt="Kindling starting a small fire">
+<br><sub>Photo: Billy Hathorn, CC BY 3.0, via
+<a href="https://commons.wikimedia.org/wiki/File:Kindling_for_starting_a_campfire_IMG_2454.JPG">Wikimedia Commons</a>.</sub>
+</td></tr></table>
 
 Build a USB stick that installs OPNsense and sets it up by itself.
 
