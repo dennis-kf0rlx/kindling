@@ -16,7 +16,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y dosfstools shellcheck
       - name: Compile Python
         run: |
-          python -m py_compile build/ufs2.py build/make_installer.py assets/apply-deploy.py
+          python -m py_compile build/ufs2.py build/fat32.py build/make_installer.py assets/apply-deploy.py
       - name: Shellcheck
         run: shellcheck assets/install.sh
       - name: Tests

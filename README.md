@@ -139,6 +139,7 @@ Everything is optional except the LAN address.
 | `lan` | The LAN address, subnet, and the DHCP range to hand out. |
 | `system` | Hostname and domain. |
 | `ssh_pubkey` | Optional line that lets you log in over SSH instead of the console. |
+| `root_password_hash` | Optional bcrypt hash (`$2y$10$...`) for the root password, so the box isn't left on the stock `opnsense` login. |
 | `shutdown` | `"halt"` (default) or `"reboot"` when the install finishes. |
 
 If the disk is too small (under about 3 GB) it stops before writing anything.

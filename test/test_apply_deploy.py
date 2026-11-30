@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 from pathlib import Path
 
 import pytest
@@ -38,6 +39,40 @@ def test_virtual_interfaces_ignored() -> None:
 def test_single_port_is_an_error() -> None:
     with pytest.raises(apply_deploy.ProfileError):
         apply_deploy.choose_interfaces(["re0"], {"re0"})
+
+
+def test_vmx_nic_is_not_virtual() -> None:
+    mapping = apply_deploy.choose_interfaces(["vmx0", "vmx1"], set())
+    assert mapping == {"wan": "vmx0", "lan": "vmx1"}
+
+
+def test_boolean_subnet_rejected() -> None:
+    with pytest.raises(apply_deploy.ProfileError):
+        apply_deploy.validate({"lan": {"ip": "192.168.1.1", "subnet": True}})
+
+
+def test_sample_profile_is_valid() -> None:
+    profile = json.loads((ROOT / "assets" / "deploy.json").read_text())
+    apply_deploy.validate(profile)
+
+
+def test_root_password_hash_needs_a_root_user(tmp_path: Path) -> None:
+    config = tmp_path / "config.xml"
+    config.write_text("<opnsense><system/></opnsense>")
+    with pytest.raises(apply_deploy.ProfileError):
+        apply_deploy.apply({"lan": {"ip": "192.168.1.1"},
+                            "system": {"root_password_hash": "$2y$10$" + "a" * 53}},
+                           str(config))
+
+
+def test_root_password_hash_written(tmp_path: Path) -> None:
+    config = tmp_path / "config.xml"
+    config.write_text("<opnsense><system><user><name>root</name></user>"
+                      "</system></opnsense>")
+    digest = "$2y$10$" + "a" * 53
+    apply_deploy.apply({"lan": {"ip": "192.168.1.1"},
+                        "system": {"root_password_hash": digest}}, str(config))
+    assert f"<password>{digest}</password>" in config.read_text()
 
 
 def test_only_wan_and_lan_are_accepted() -> None:

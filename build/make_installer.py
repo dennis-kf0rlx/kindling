@@ -43,7 +43,12 @@ d=$(printf '%s\\n' "$d" | sed -e 's|^/dev/||' -e 's|p[0-9][0-9]*$||')
 if [ -z "$ESP" ]; then
   for x in $(sysctl -n kern.disks); do
     [ -c "/dev/${x}p1" ] || continue
-    fstyp -s "/dev/${x}p1" >/dev/null 2>&1 && ESP="/dev/${x}p1" && break
+    mkdir -p /mnt/esp
+    mount -t msdosfs -o ro "/dev/${x}p1" /mnt/esp 2>/dev/null || continue
+    if [ -f /mnt/esp/INSTALL.SH ] || [ -f /mnt/esp/install.sh ]; then
+      umount /mnt/esp; ESP="/dev/${x}p1"; break
+    fi
+    umount /mnt/esp
   done
 fi
 [ -n "$ESP" ] || { echo "stage2: no ESP found" > /dev/console; exit 1; }
@@ -95,6 +100,22 @@ def esp_files(deploy: Path) -> list[tuple[str, Path]]:
             ("DEPLOY.JSN", deploy)]
 
 
+def validate_profile(deploy: Path) -> None:
+    """Refuse to build an image around a deploy.json the target would reject."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "apply_deploy", ASSETS / "apply-deploy.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    try:
+        profile = json.loads(deploy.read_text(encoding="utf-8"))
+        module.validate(profile)
+    except ValueError as exc:
+        raise SystemExit(f"{deploy.name}: {exc}") from exc
+    except module.ProfileError as exc:
+        raise SystemExit(f"{deploy.name}: {exc}") from exc
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--base", type=Path, default=BASE / "usb-base.img",
@@ -113,6 +134,7 @@ def main() -> int:
     for name, src in esp_files(args.deploy):
         if not src.is_file():
             raise SystemExit(f"missing payload {name}: {src}")
+    validate_profile(args.deploy)
 
     with ufs2.open_image(args.base) as fs:
         script = fs.lookup(SCRIPT_PATH)

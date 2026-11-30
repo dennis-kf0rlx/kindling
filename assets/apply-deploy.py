@@ -16,7 +16,8 @@ Profile schema (see assets/deploy.schema.json):
     "lan": {"ip": "192.168.77.1", "subnet": 24,
             "dhcp_start": "192.168.77.100", "dhcp_end": "192.168.77.199"},
     "system": {"hostname": "opnsense", "domain": "internal",
-               "ssh_lan": true, "ssh_pubkey": "ssh-ed25519 ..."}
+               "ssh_lan": true, "ssh_pubkey": "ssh-ed25519 ...",
+               "root_password_hash": "$2y$10$..."}
   }
 
 `ssh_pubkey` may be a literal OpenSSH one-line key or a base64-encoded copy;
@@ -42,6 +43,11 @@ HOSTNAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,62}$")
 
 class ProfileError(Exception):
     """Raised for an invalid deploy profile."""
+
+
+def _subnet_ok(value) -> bool:
+    return (isinstance(value, int) and not isinstance(value, bool)
+            and 1 <= value <= 32)
 
 
 def validate(profile: dict) -> None:
@@ -76,9 +82,8 @@ def validate(profile: dict) -> None:
         raise ProfileError("wan.mode must be 'dhcp' or 'static'")
     if mode == "static" and not str(wan.get("ip") or "").strip():
         raise ProfileError("wan.mode is static but wan.ip is empty")
-    for key in ("subnet",):
-        if key in wan and not isinstance(wan[key], int):
-            raise ProfileError(f"wan.{key} must be an integer")
+    if "subnet" in wan and not _subnet_ok(wan["subnet"]):
+        raise ProfileError("wan.subnet must be an integer from 1 to 32")
     for key in ("ip", "gateway"):
         if key in wan and not isinstance(wan[key], str):
             raise ProfileError(f"wan.{key} must be a string")
@@ -88,8 +93,8 @@ def validate(profile: dict) -> None:
         raise ProfileError("lan must be an object")
     if not str(lan.get("ip") or "").strip():
         raise ProfileError("lan.ip is required")
-    if not isinstance(lan.get("subnet", 24), int):
-        raise ProfileError("lan.subnet must be an integer")
+    if not _subnet_ok(lan.get("subnet", 24)):
+        raise ProfileError("lan.subnet must be an integer from 1 to 32")
     for key in ("ip", "dhcp_start", "dhcp_end"):
         if key in lan and not isinstance(lan[key], str):
             raise ProfileError(f"lan.{key} must be a string")
@@ -104,6 +109,12 @@ def validate(profile: dict) -> None:
         raise ProfileError("system.ssh_lan must be a boolean")
     if "ssh_pubkey" in system and not isinstance(system["ssh_pubkey"], str):
         raise ProfileError("system.ssh_pubkey must be a string")
+    if "root_password_hash" in system:
+        value = system["root_password_hash"]
+        if not isinstance(value, str) or not BCRYPT_RE.match(value):
+            raise ProfileError(
+                "system.root_password_hash must be a bcrypt hash "
+                "($2y$10$...), as OPNsense stores it in config.xml")
 
 
 def child(parent: ET.Element, tag: str, text=None) -> ET.Element:
@@ -136,8 +147,10 @@ def decode_key(value: str) -> str:
 
 VIRTUAL_PREFIXES = (
     "lo", "enc", "pflog", "pfsync", "tun", "tap", "bridge", "wg", "gif",
-    "gre", "stf", "vlan", "ovpns", "ipsec", "epair", "lagg", "vmx", "pflog",
+    "gre", "stf", "vlan", "ovpns", "ipsec", "epair", "lagg",
 )
+
+BCRYPT_RE = re.compile(r"^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$")
 
 
 def _usable(names: list[str]) -> list[str]:
@@ -351,13 +364,22 @@ def set_system(root: ET.Element, system: dict) -> None:
         child(ssh, "permitrootlogin", "1")
 
     key = decode_key(system.get("ssh_pubkey") or "")
-    if key:
-        encoded = base64.b64encode((key + "\n").encode("utf-8")).decode("ascii")
+    hash_value = (system.get("root_password_hash") or "").strip()
+    if key or hash_value:
+        root_user = None
         for user in node.findall("user"):
             name = user.find("name")
             if name is not None and (name.text or "") == "root":
-                child(user, "authorizedkeys", encoded)
+                root_user = user
                 break
+        if root_user is None:
+            raise ProfileError(
+                "config has no root user; cannot set ssh key or root password")
+        if key:
+            encoded = base64.b64encode((key + "\n").encode("utf-8")).decode("ascii")
+            child(root_user, "authorizedkeys", encoded)
+        if hash_value:
+            child(root_user, "password", hash_value)
 
 
 def apply(deploy: dict, config_path: str, dry_run: bool = False) -> None:
