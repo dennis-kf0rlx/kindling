@@ -19,21 +19,25 @@ The result is a normal, unhardened OPNsense box. Read
 
 ## What you need
 
-- Python 3.9 or newer. Nothing else. On Windows install it from
-  <https://www.python.org/downloads/windows/> and tick "Add python.exe to PATH".
-- A stock OPNsense **vga** USB image from <https://opnsense.org/download/>.
-  Pick `vga`, `amd64`, then unpack the `.bz2` file to get the `.img`. Nano, ZFS
-  and serial images aren't supported.
-- Something to write the image to a USB stick: `dd` on Linux or macOS,
-  <https://rufus.ie/> or <https://etcher.balena.io/> on Windows.
+- Python 3.9 or newer, nothing else
+- A stock OPNsense **vga** USB image from <https://opnsense.org/download/>: pick
+  `vga` and `amd64`. Nano, ZFS and serial images aren't supported.
+- A USB stick of 4 GB or more
+- Something to write the image with: Rufus or balenaEtcher on Windows, `dd` on
+  Linux or macOS
 
-Windows users don't need WSL or extra packages.
+## Step 1: get the files
 
-## How to use it
+Download this repository from GitHub with **Code → Download ZIP**, then unzip it
+(right-click → Extract All). If you have git, `git clone` works too.
 
-**1. Open the settings file**
+Download the OPNsense image as well. It arrives as a `.bz2` file, which is a
+compressed disk image.
 
-Edit `assets/deploy.json`. It's plain text and looks like this:
+## Step 2: write your settings
+
+Open `assets/deploy.json` in Notepad (Windows) or any text editor. It looks like
+this:
 
 ```json
 {
@@ -45,47 +49,83 @@ Edit `assets/deploy.json`. It's plain text and looks like this:
 }
 ```
 
-You don't have to name the network ports. Most small firewalls are one port on
-the motherboard plus one USB network adapter. The installer uses the built-in
-port for WAN and the USB adapter for LAN, which is the way round almost everyone
-wants it.
+Change the LAN address and range to suit your network, then save the file. You
+don't need to name the network ports: with one built-in port and one USB
+adapter, the built-in port is used for WAN and the USB adapter for LAN. Every
+setting is explained in [Settings reference](#settings-reference).
 
-**2. Make the installer image**
+## Step 3: build the installer image
+
+### On Windows
+
+1. Install Python from <https://www.python.org/downloads/windows/>. In the
+   installer, tick **Add python.exe to PATH** before clicking Install.
+2. Press the Windows key, type `cmd` and open **Command Prompt**. Type
+   `python --version` and press Enter. You should see something like
+   `Python 3.12.4`.
+3. Windows can't open a `.bz2` file by itself. Install 7-Zip from
+   <https://7-zip.org/>, then right-click the OPNsense `.bz2` file and choose
+   **7-Zip → Extract Here**. You get a `.img` file.
+4. Move that `.img` into the folder where you unzipped this repository.
+5. Open File Explorer in that folder, click the address bar at the top, type
+   `cmd` and press Enter. The Command Prompt opens in the right folder.
+6. Run this, using the real image filename:
+
+    ```
+    python build\make_installer.py --base OPNsense-26.7-vga-amd64.img --output installer.img
+    ```
+
+   It takes a few seconds. The last line starts with `[installer] output:` and
+   names your new `installer.img`.
+
+### On Linux or macOS
+
+1. Unpack the image: `bunzip2 OPNsense-26.7-vga-amd64.img.bz2`
+2. Build the installer:
+
+    ```sh
+    python3 build/make_installer.py --base OPNsense-26.7-vga-amd64.img --output installer.img
+    ```
+
+Neither platform touches the original image; the tool writes a new file.
+
+## Step 4: write the stick
+
+Copying the file onto a formatted stick doesn't work. It has to be written as a
+disk image.
+
+### On Windows
+
+Install <https://rufus.ie/> or <https://etcher.balena.io/>. Plug in the stick,
+pick `installer.img`, pick the stick, click Start/Flash and confirm. Everything
+already on the stick is erased.
+
+### On Linux
 
 ```sh
-python3 build/make_installer.py --base OPNsense-26.7-vga-amd64.img \
-    --output installer.img
+lsblk                     # find the stick, e.g. /dev/sdb
+sudo dd if=installer.img of=/dev/sdb bs=4M conv=fsync status=progress
 ```
 
-On Windows the command is the same, in Command Prompt (`python` instead of
-`python3` if you like).
+Check the device name twice: `/dev/sdb` is the stick, not your computer's disk.
 
-It leaves your original image alone.
-
-**3. Write it to a USB stick**
-
-On Linux or macOS:
+### On macOS
 
 ```sh
-sudo dd if=installer.img of=/dev/sdX bs=4M conv=fsync status=progress
+diskutil list             # find the stick, e.g. disk4
+sudo dd if=installer.img of=/dev/rdisk4 bs=4m
 ```
 
-On Windows, use Rufus or balenaEtcher: pick the `installer.img` file, pick the
-stick, write. Don't copy the file onto a formatted stick, it has to be written
-as an image.
+## Step 5: install
 
-Use a stick of 4 GB or more. `/dev/sdX` is the stick, not your computer's disk.
+Boot the target machine from the stick. The boot menu is usually F12, F11 or Esc
+during power-on. The installer prints progress and then switches the machine
+off.
 
-**4. Boot the target machine from the stick**
+Unplug the stick and start the machine normally. OPNsense comes up with your
+settings; the web interface is at the LAN address on port 443.
 
-It prints progress to the screen, then switches itself off. That's it.
-
-**5. Unplug the stick and start the machine normally**
-
-OPNsense comes up with the settings you wrote. The web interface is at the LAN
-address on port 443.
-
-## The settings file
+## Settings reference
 
 Everything is optional except the LAN address.
 
