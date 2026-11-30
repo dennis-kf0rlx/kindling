@@ -19,7 +19,6 @@ Edit `assets/deploy.json`. It's plain text and looks like this:
 ```json
 {
   "target_disk": "auto",
-  "interfaces": {"wan": "igc0", "lan": "igc1"},
   "wan": {"mode": "dhcp"},
   "lan": {"ip": "192.168.77.1", "subnet": 24,
           "dhcp_start": "192.168.77.100", "dhcp_end": "192.168.77.199"},
@@ -27,8 +26,10 @@ Edit `assets/deploy.json`. It's plain text and looks like this:
 }
 ```
 
-The `interfaces` names need to be the ones your hardware uses. If you don't know
-them yet, boot a stock OPNsense stick once and look at the console output.
+You don't have to name the network ports. Most small firewalls are one port on
+the motherboard plus one USB network adapter. The installer uses the built-in
+port for WAN and the USB adapter for LAN, which is the way round almost everyone
+wants it.
 
 **2. Make the installer image**
 
@@ -63,7 +64,7 @@ Everything is optional except the LAN address.
 | setting | what it means |
 |---|---|
 | `target_disk` | Which disk to install onto, like `"ada0"`. Leave `"auto"` if there's only one. |
-| `interfaces` | Which network port is WAN, LAN, and any optional ports. |
+| `interfaces` | Only needed when the automatic choice is wrong. Names WAN, LAN and any extra ports. |
 | `wan` | `"dhcp"`, or `"static"` with an `ip`, `subnet` and `gateway`. |
 | `lan` | The LAN address, subnet, and the DHCP range to hand out. |
 | `system` | Hostname and domain. |
@@ -72,6 +73,34 @@ Everything is optional except the LAN address.
 
 If the disk is too small (under about 3 GB) it stops before writing anything.
 If it finds more than one empty disk, it stops and asks you to name one.
+
+## Which port is which
+
+With one built-in port and one USB adapter there's nothing to do. The built-in
+port becomes WAN, the USB adapter becomes LAN.
+
+If you have a different layout, the installer prints the ports it found when it
+runs, for example:
+
+```
+apply-deploy: auto interfaces wan=re0 lan=ue0
+```
+
+The names are short: `re0`, `igc0`, `em0` for ports on the board, `ue0` or
+`axge0` for USB adapters. To override the choice, list the ports in the settings
+file:
+
+```json
+"interfaces": {"wan": "igc3", "lan": "igc0"}
+```
+
+If you want to see the names before building the image, boot a stock OPNsense
+stick, log in as `installer`, and run `ifconfig -l`. The output is the list of
+port names.
+
+Only name ports the machine actually has. If the settings mention a port that
+isn't there, OPNsense rewrites WAN and LAN on first boot and you end up with the
+wrong assignment.
 
 ## Good to know
 

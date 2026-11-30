@@ -133,6 +133,74 @@ def decode_key(value: str) -> str:
     return raw.strip()
 
 
+VIRTUAL_PREFIXES = (
+    "lo", "enc", "pflog", "pfsync", "tun", "tap", "bridge", "wg", "gif",
+    "gre", "stf", "vlan", "ovpns", "ipsec", "epair", "lagg", "vmx", "pflog",
+)
+
+
+def _usable(names: list[str]) -> list[str]:
+    return [n for n in names if n and not n.startswith(VIRTUAL_PREFIXES)]
+
+
+def choose_interfaces(nics: list[str], pci: set[str]) -> dict[str, str]:
+    """Pick WAN/LAN for the common layouts.
+
+    Built-in ports show up on the PCI bus; USB adapters do not.  The usual
+    appliance is one built-in port plus one USB NIC, so built-in becomes WAN and
+    USB becomes LAN.  Anything ambiguous is left to the profile.
+    """
+    names = _usable(nics)
+    if not names:
+        return {}
+    if len(names) == 1:
+        raise ProfileError(
+            "only one network port found; a firewall needs at least two "
+            "(built-in WAN plus USB LAN is the usual setup)")
+    builtin = [n for n in names if n in pci]
+    usb = [n for n in names if n not in pci]
+    wan = builtin[0] if builtin else names[0]
+    lan = next((n for n in usb if n != wan), None)
+    if lan is None:
+        lan = next(n for n in names if n != wan)
+    return {"wan": wan, "lan": lan}
+
+
+def list_interfaces() -> list[str]:
+    if not sys.platform.startswith("freebsd"):
+        return []
+    try:
+        out = subprocess.run(["ifconfig", "-l"], capture_output=True, text=True,
+                             check=True).stdout
+        return out.split()
+    except Exception:
+        return []
+
+
+def pci_interfaces() -> set[str]:
+    if not sys.platform.startswith("freebsd"):
+        return set()
+    try:
+        out = subprocess.run(["pciconf", "-l"], capture_output=True, text=True,
+                             check=True).stdout
+    except Exception:
+        return set()
+    names = set()
+    for line in out.splitlines():
+        name = line.split("@", 1)[0].strip()
+        if name:
+            names.add(name)
+    return names
+
+
+def auto_interfaces() -> dict[str, str]:
+    mapping = choose_interfaces(list_interfaces(), pci_interfaces())
+    if mapping:
+        print(f"apply-deploy: auto interfaces wan={mapping['wan']} "
+              f"lan={mapping['lan']}", file=sys.stderr)
+    return mapping
+
+
 def present_interfaces() -> set[str]:
     """Devices available on this system, or an empty set when unknown.
 
@@ -304,7 +372,10 @@ def apply(deploy: dict, config_path: str, dry_run: bool = False) -> None:
     if root.tag != "opnsense":
         raise ProfileError(f"{config_path}: unexpected root element {root.tag!r}")
 
-    set_interfaces(root, deploy.get("interfaces") or {})
+    mapping = deploy.get("interfaces") or {}
+    if not mapping:
+        mapping = auto_interfaces()
+    set_interfaces(root, mapping)
     set_wan(root, deploy.get("wan") or {})
     set_lan(root, deploy.get("lan") or {})
     set_system(root, deploy.get("system") or {})

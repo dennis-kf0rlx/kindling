@@ -42,9 +42,9 @@ Cause: OPNsense's `is_interface_mismatch()` triggers the assignment wizard when
 any configured interface references a device that is not present (for example a
 profile that maps `opt1: igc2` on a board with two ports).
 
-Fix: keep `wan`/`lan` mapped to devices that exist and only list optional
-interfaces the hardware actually has. The installer already skips absent `opt*`
-devices and fails loudly for a missing `wan`/`lan`.
+Fix: leave `interfaces` out and let the installer pick (built-in port becomes
+WAN, USB adapter becomes LAN), or name only ports that exist. The installer
+skips absent optional ports and stops with an error if WAN or LAN is missing.
 
 ## After install
 

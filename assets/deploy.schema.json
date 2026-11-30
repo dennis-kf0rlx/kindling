@@ -11,59 +11,121 @@
       "description": "Target disk name (e.g. ada0, nda0, vtbd0) or 'auto'."
     },
     "shutdown": {
-      "enum": ["halt", "reboot"],
+      "enum": [
+        "halt",
+        "reboot"
+      ],
       "default": "halt"
     },
     "interfaces": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "wan": {"$ref": "#/$defs/device"},
-        "lan": {"$ref": "#/$defs/device"},
-        "opt1": {"$ref": "#/$defs/device"},
-        "opt2": {"$ref": "#/$defs/device"},
-        "opt3": {"$ref": "#/$defs/device"},
-        "opt4": {"$ref": "#/$defs/device"},
-        "opt5": {"$ref": "#/$defs/device"},
-        "opt6": {"$ref": "#/$defs/device"},
-        "opt7": {"$ref": "#/$defs/device"},
-        "opt8": {"$ref": "#/$defs/device"}
-      }
+        "wan": {
+          "$ref": "#/$defs/device"
+        },
+        "lan": {
+          "$ref": "#/$defs/device"
+        },
+        "opt1": {
+          "$ref": "#/$defs/device"
+        },
+        "opt2": {
+          "$ref": "#/$defs/device"
+        },
+        "opt3": {
+          "$ref": "#/$defs/device"
+        },
+        "opt4": {
+          "$ref": "#/$defs/device"
+        },
+        "opt5": {
+          "$ref": "#/$defs/device"
+        },
+        "opt6": {
+          "$ref": "#/$defs/device"
+        },
+        "opt7": {
+          "$ref": "#/$defs/device"
+        },
+        "opt8": {
+          "$ref": "#/$defs/device"
+        }
+      },
+      "description": "Optional. Omit to let the installer pick: the built-in port becomes WAN and a USB adapter becomes LAN."
     },
     "wan": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["mode"],
+      "required": [
+        "mode"
+      ],
       "properties": {
-        "mode": {"enum": ["dhcp", "static"]},
-        "ip": {"type": "string"},
-        "subnet": {"type": "integer", "minimum": 1, "maximum": 32},
-        "gateway": {"type": "string"}
+        "mode": {
+          "enum": [
+            "dhcp",
+            "static"
+          ]
+        },
+        "ip": {
+          "type": "string"
+        },
+        "subnet": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32
+        },
+        "gateway": {
+          "type": "string"
+        }
       }
     },
     "lan": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["ip"],
+      "required": [
+        "ip"
+      ],
       "properties": {
-        "ip": {"type": "string"},
-        "subnet": {"type": "integer", "minimum": 1, "maximum": 32},
-        "dhcp_start": {"type": "string"},
-        "dhcp_end": {"type": "string"}
+        "ip": {
+          "type": "string"
+        },
+        "subnet": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32
+        },
+        "dhcp_start": {
+          "type": "string"
+        },
+        "dhcp_end": {
+          "type": "string"
+        }
       }
     },
     "system": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "hostname": {"type": "string"},
-        "domain": {"type": "string"},
-        "ssh_lan": {"type": "boolean"},
-        "ssh_pubkey": {"type": "string"}
+        "hostname": {
+          "type": "string"
+        },
+        "domain": {
+          "type": "string"
+        },
+        "ssh_lan": {
+          "type": "boolean"
+        },
+        "ssh_pubkey": {
+          "type": "string"
+        }
       }
     }
   },
   "$defs": {
-    "device": {"type": "string", "pattern": "^[a-z0-9]+$"}
+    "device": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+$"
+    }
   }
 }
