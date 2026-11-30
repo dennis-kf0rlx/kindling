@@ -11,7 +11,7 @@ Profile schema (see assets/deploy.schema.json):
   {
     "target_disk": "auto" | "<disk>",
     "shutdown": "halt" | "reboot",
-    "interfaces": {"wan": "igc0", "lan": "igc1", "opt1": "igc2", "opt2": "igc3"},
+    "interfaces": {"wan": "igc0", "lan": "igc1"},
     "wan": {"mode": "dhcp" | "static", "ip": "", "subnet": 24, "gateway": ""},
     "lan": {"ip": "192.168.77.1", "subnet": 24,
             "dhcp_start": "192.168.77.100", "dhcp_end": "192.168.77.199"},
@@ -35,8 +35,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 WAN_GATEWAY_NAME = "WAN_DEPLOY"
-ROLES = ("wan", "lan", "opt1", "opt2", "opt3", "opt4", "opt5", "opt6",
-         "opt7", "opt8")
+ROLES = ("wan", "lan")
 TOP_KEYS = {"target_disk", "shutdown", "interfaces", "wan", "lan", "system"}
 HOSTNAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,62}$")
 
@@ -63,7 +62,9 @@ def validate(profile: dict) -> None:
         raise ProfileError("interfaces must be an object")
     for role, device in interfaces.items():
         if role not in ROLES:
-            raise ProfileError(f"interfaces: unknown role {role!r}")
+            raise ProfileError(
+                f"interfaces: unknown role {role!r}; only wan and lan are "
+                f"configured here, extra ports are set up in the GUI later")
         if not isinstance(device, str) or not re.match(r"^[a-z0-9]+$", device):
             raise ProfileError(f"interfaces.{role} must be a device name")
 
@@ -229,16 +230,9 @@ def set_interfaces(root: ET.Element, mapping: dict) -> None:
         if not device:
             continue
         if present and device not in present:
-            if role in ("wan", "lan"):
-                raise ProfileError(
-                    f"interface {role}={device} is not present on this system "
-                    f"(available: {' '.join(sorted(present))})")
-            print(f"apply-deploy: skipping {role}={device} (not present)",
-                  file=sys.stderr)
-            node = ifaces.find(role)
-            if node is not None and node.findtext("if") not in present:
-                ifaces.remove(node)
-            continue
+            raise ProfileError(
+                f"interface {role}={device} is not present on this system "
+                f"(available: {' '.join(sorted(present))})")
         node = ifaces.find(role)
         if node is None:
             node = ET.SubElement(ifaces, role)

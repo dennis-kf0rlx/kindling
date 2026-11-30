@@ -38,3 +38,11 @@ def test_virtual_interfaces_ignored() -> None:
 def test_single_port_is_an_error() -> None:
     with pytest.raises(apply_deploy.ProfileError):
         apply_deploy.choose_interfaces(["re0"], {"re0"})
+
+
+def test_only_wan_and_lan_are_accepted() -> None:
+    apply_deploy.validate({"lan": {"ip": "192.168.1.1"},
+                           "interfaces": {"wan": "igc0", "lan": "igc1"}})
+    with pytest.raises(apply_deploy.ProfileError):
+        apply_deploy.validate({"lan": {"ip": "192.168.1.1"},
+                               "interfaces": {"opt1": "igc2"}})

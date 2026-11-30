@@ -20,39 +20,15 @@
     "interfaces": {
       "type": "object",
       "additionalProperties": false,
+      "description": "Optional. Omit to let the installer pick (built-in WAN, USB LAN). Only wan and lan are set here; extra ports are configured later in the GUI.",
       "properties": {
         "wan": {
           "$ref": "#/$defs/device"
         },
         "lan": {
           "$ref": "#/$defs/device"
-        },
-        "opt1": {
-          "$ref": "#/$defs/device"
-        },
-        "opt2": {
-          "$ref": "#/$defs/device"
-        },
-        "opt3": {
-          "$ref": "#/$defs/device"
-        },
-        "opt4": {
-          "$ref": "#/$defs/device"
-        },
-        "opt5": {
-          "$ref": "#/$defs/device"
-        },
-        "opt6": {
-          "$ref": "#/$defs/device"
-        },
-        "opt7": {
-          "$ref": "#/$defs/device"
-        },
-        "opt8": {
-          "$ref": "#/$defs/device"
         }
-      },
-      "description": "Optional. Omit to let the installer pick: the built-in port becomes WAN and a USB adapter becomes LAN."
+      }
     },
     "wan": {
       "type": "object",

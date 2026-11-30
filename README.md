@@ -64,7 +64,7 @@ Everything is optional except the LAN address.
 | setting | what it means |
 |---|---|
 | `target_disk` | Which disk to install onto, like `"ada0"`. Leave `"auto"` if there's only one. |
-| `interfaces` | Only needed when the automatic choice is wrong. Names WAN, LAN and any extra ports. |
+| `interfaces` | Only needed when the automatic choice is wrong. Names WAN and LAN. |
 | `wan` | `"dhcp"`, or `"static"` with an `ip`, `subnet` and `gateway`. |
 | `lan` | The LAN address, subnet, and the DHCP range to hand out. |
 | `system` | Hostname and domain. |
@@ -87,12 +87,15 @@ apply-deploy: auto interfaces wan=re0 lan=ue0
 ```
 
 The names are short: `re0`, `igc0`, `em0` for ports on the board, `ue0` or
-`axge0` for USB adapters. To override the choice, list the ports in the settings
-file:
+`axge0` for USB adapters. To override the choice, name the two ports in the
+settings file:
 
 ```json
 "interfaces": {"wan": "igc3", "lan": "igc0"}
 ```
+
+Only WAN and LAN are set here. Any extra ports are configured later in the web
+interface, once the box is running.
 
 If you want to see the names before building the image, boot a stock OPNsense
 stick, log in as `installer`, and run `ifconfig -l`. The output is the list of

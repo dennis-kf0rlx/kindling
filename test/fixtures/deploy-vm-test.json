@@ -3,9 +3,7 @@
   "shutdown": "halt",
   "interfaces": {
     "wan": "vtnet0",
-    "lan": "vtnet1",
-    "opt1": "vtnet2",
-    "opt2": "vtnet3"
+    "lan": "vtnet1"
   },
   "wan": {
     "mode": "static",

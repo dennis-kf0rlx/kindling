@@ -40,11 +40,11 @@ falls back to DHCP.
 
 Cause: OPNsense's `is_interface_mismatch()` triggers the assignment wizard when
 any configured interface references a device that is not present (for example a
-profile that maps `opt1: igc2` on a board with two ports).
+profile that names `igc3` on a board without that port).
 
 Fix: leave `interfaces` out and let the installer pick (built-in port becomes
 WAN, USB adapter becomes LAN), or name only ports that exist. The installer
-skips absent optional ports and stops with an error if WAN or LAN is missing.
+stops with an error if WAN or LAN is missing.
 
 ## After install
 
