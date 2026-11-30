@@ -67,9 +67,10 @@ DST=/dev/$TARGET
 END_SEC=$(gpart show "$SRC" | awk '/^[[:space:]]+[0-9]/ { end = $1 + $2 } END { print end }')
 [ -n "$END_SEC" ] || fail "cannot read the extent of $SRC"
 NEED=$(( END_SEC * 512 ))
-T_SEC=$(gpart show "$DST" | awk '/^[[:space:]]+[0-9]/ { end = $1 + $2 } END { print end }')
-[ -n "$T_SEC" ] || fail "cannot read the size of $DST"
-T_BYTES=$(( T_SEC * 512 ))
+# A blank target has no GPT yet, so ask GEOM for the media size instead.
+T_BYTES=$(diskinfo "$DST" 2>/dev/null | awk '{ print $3 }')
+[ -n "$T_BYTES" ] || T_BYTES=$(geom disk list "$DST" 2>/dev/null | awk '/Mediasize:/ { print $2; exit }')
+[ -n "$T_BYTES" ] || fail "cannot read the size of $DST"
 [ "$T_BYTES" -ge "$NEED" ] || fail "target $DST is $T_BYTES bytes, need at least $NEED"
 
 COUNT=$(( (NEED + 4194303) / 4194304 ))
