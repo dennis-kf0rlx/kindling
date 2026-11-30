@@ -1,0 +1,4 @@
+# Auto-install to ada0 when booted from the live USB.
+if [ -x /root/install-to-disk.sh ]; then
+    /bin/sh /root/install-to-disk.sh
+fi

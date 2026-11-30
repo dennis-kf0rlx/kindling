@@ -1,0 +1,86 @@
+#!/bin/sh
+# OPNsense early installer: clone the running live system to a target disk and
+# apply the JSON deployment profile before the target's first boot.
+#
+# Runs from /usr/local/etc/rc.syshook.d/early/ on the live image. Safe to leave
+# in place: it exits immediately once /root/.install-done exists on the live
+# system, and the installed target has this hook removed.
+set -eu
+
+[ -f /root/.install-done ] && exit 0
+
+fail() {
+    echo "10-install: $*" > /dev/console
+    exit 1
+}
+
+# ---- source disk: the device backing /, minus /dev/ and the pN suffix -------
+rootdev=$(df -P / | awk 'NR==2 { print $1 }')
+[ -n "$rootdev" ] || fail "cannot determine root device"
+real=$(readlink -f "$rootdev" 2>/dev/null || echo "$rootdev")
+SRC=$(printf '%s\n' "$real" | sed -e 's|^/dev/||' -e 's|p[0-9][0-9]*$||')
+[ -c "/dev/$SRC" ] || fail "no /dev/$SRC (root $rootdev)"
+
+DEPLOY=/conf/deploy.json
+APPLY=/usr/local/sbin/apply-deploy.py
+
+# ---- target disk: deploy.json "target_disk", or auto-detect ----------------
+read_target() {
+    python3 - "$DEPLOY" <<'PY' 2>/dev/null || true
+import json, sys
+try:
+    with open(sys.argv[1], encoding="utf-8") as handle:
+        print(json.load(handle).get("target_disk", "auto"))
+except Exception:
+    print("auto")
+PY
+}
+
+TARGET=$(read_target)
+[ -n "$TARGET" ] || TARGET=auto
+
+if [ "$TARGET" = "auto" ]; then
+    TARGET=""
+    for disk in $(sysctl -n kern.disks | tr ' ' '\n' | sort); do
+        case "$disk" in
+            cd*|md*|sr*) continue ;;
+        esac
+        [ "$disk" = "$SRC" ] && continue
+        TARGET=$disk
+        break
+    done
+fi
+[ -n "$TARGET" ] || fail "no target disk found (disks: $(sysctl -n kern.disks))"
+[ "$TARGET" != "$SRC" ] || fail "refusing to write the source disk $SRC"
+
+DST=/dev/$TARGET
+[ -c "$DST" ] || fail "no $DST"
+
+# ---- clone the active GPT extent (no conv=fsync) ---------------------------
+END_SEC=$(gpart show "$SRC" | awk '/^[[:space:]]+[0-9]/ { end = $1 + $2 } END { print end }')
+[ -n "$END_SEC" ] || fail "cannot read partition extent of $SRC"
+COUNT=$(( (END_SEC * 512 + 4194303) / 4194304 ))
+
+echo "10-install: $SRC -> $TARGET ($END_SEC sectors, $COUNT x 4M)" > /dev/console
+dd if="/dev/$SRC" of="$DST" bs=4M count="$COUNT" status=progress
+sync
+
+# ---- grow the target filesystem -------------------------------------------
+gpart recover "$DST" || true
+PART_IDX=$(gpart show -p "$DST" | awk '/freebsd-ufs/ { sub(/.*p/, "", $3); print $3; exit }')
+[ -n "$PART_IDX" ] || fail "no UFS partition on $DST"
+gpart resize -i "$PART_IDX" "$DST" || true
+growfs -y "${DST}p${PART_IDX}" || true
+
+# ---- apply deploy.json to the cloned config -------------------------------
+mkdir -p /mnt/target
+mount -t ufs "${DST}p${PART_IDX}" /mnt/target
+python3 "$APPLY" "$DEPLOY" /mnt/target/conf/config.xml
+rm -f /mnt/target/conf/deploy.json
+rm -f /mnt/target/usr/local/etc/rc.syshook.d/early/10-install
+touch /mnt/target/root/.install-done
+sync
+umount /mnt/target
+
+echo "10-install: deploy complete on $TARGET; powering off" > /dev/console
+halt -p

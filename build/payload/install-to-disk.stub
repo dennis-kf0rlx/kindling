@@ -1,0 +1,22 @@
+#!/bin/sh
+echo "stage2: begin" > /dev/console
+ESP=""
+d=$(glabel status 2>/dev/null | awk '$1 ~ /^ufs\// {print $3; exit}')
+d=$(printf '%s\n' "$d" | sed -e 's|^/dev/||' -e 's|p[0-9][0-9]*$||')
+[ -n "$d" ] && [ -c "/dev/${d}p1" ] && fstyp -s "/dev/${d}p1" >/dev/null 2>&1 && ESP="/dev/${d}p1"
+if [ -z "$ESP" ]; then
+  for x in $(sysctl -n kern.disks); do
+    [ -c "/dev/${x}p1" ] || continue
+    fstyp -s "/dev/${x}p1" >/dev/null 2>&1 && ESP="/dev/${x}p1" && break
+  done
+fi
+[ -n "$ESP" ] || { echo "stage2: no ESP found" > /dev/console; exit 1; }
+echo "stage2: esp=$ESP" > /dev/console
+mkdir -p /mnt/esp
+mount -t msdosfs "$ESP" /mnt/esp || mount -t msdosfs -o ro "$ESP" /mnt/esp || { echo "stage2: mount failed" > /dev/console; exit 1; }
+for f in /mnt/esp/install.sh /mnt/esp/INSTALL.SH; do
+  [ -f "$f" ] && exec /bin/sh "$f"
+done
+echo "stage2: install.sh missing" > /dev/console
+exit 1
+################################################################################################################################################################################################################################################################################################################

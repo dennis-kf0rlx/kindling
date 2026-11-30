@@ -1,0 +1,8 @@
+# Disk images are large and derived from the stock OPNsense media.
+*.img
+*.iso
+*.img.*
+usb-*.img
+# Python caches
+__pycache__/
+*.pyc
