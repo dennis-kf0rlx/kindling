@@ -90,6 +90,10 @@ I226-V (`igc0..igc3`):
 
 - `target_disk: auto` picks the only non-root, non-CD disk; with several
   candidates the installer **stops** and asks for an explicit disk.
+- Only devices present on the machine are assigned. `wan`/`lan` must exist
+  (the installer fails otherwise); absent `opt*` devices are skipped, because
+  OPNsense's `is_interface_mismatch()` would otherwise run the interface
+  assignment wizard on first boot and silently rewrite WAN/LAN.
 - The installer refuses a target smaller than the source extent (~2.65 GB for
   26.7). Use 4 GB or more; 8–16 GB is comfortable.
 - `ssh_pubkey` is stored base64-encoded in `config.xml` (OPNsense decodes it);

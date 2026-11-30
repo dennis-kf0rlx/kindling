@@ -97,6 +97,18 @@ python3 /mnt/target/usr/local/sbin/apply-deploy.py \
     /mnt/target/conf/deploy.json /mnt/target/conf/config.xml || fail "apply-deploy.py failed"
 python3 -c 'import sys, xml.etree.ElementTree as ET; ET.parse(sys.argv[1])' \
     /mnt/target/conf/config.xml || fail "patched config.xml does not parse"
+python3 - /mnt/target/conf/config.xml <<'PY' >> "$LOG"
+import sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+for role in ("wan", "lan"):
+    node = root.find("interfaces/" + role)
+    if node is None:
+        print(f"config: {role} missing")
+        continue
+    print(f"config: {role} if={node.findtext('if')} "
+          f"ipaddr={node.findtext('ipaddr')} subnet={node.findtext('subnet')}")
+print("config: hostname=" + str(root.findtext("system/hostname")))
+PY
 
 # --- remove every installer entry point from the target ----------------------
 rm -f /mnt/target/conf/deploy.json

@@ -32,6 +32,20 @@
 - `cannot mount the target`
   The clone failed (short disk, read errors). Replace the disk or the stick.
 
+## Interfaces were reassigned at first boot
+
+Symptom: the console shows `Default interfaces not found -- Running interface
+assignment option`, LAN/WAN end up on different NICs than `deploy.json`, and WAN
+falls back to DHCP.
+
+Cause: OPNsense's `is_interface_mismatch()` triggers the assignment wizard when
+any configured interface references a device that is not present (for example a
+profile that maps `opt1: igc2` on a board with two ports).
+
+Fix: keep `wan`/`lan` mapped to devices that exist and only list optional
+interfaces the hardware actually has. The installer already skips absent `opt*`
+devices and fails loudly for a missing `wan`/`lan`.
+
 ## After install
 
 - GUI/SSH unreachable: check `var/log/deploy.log` on the target, the interface

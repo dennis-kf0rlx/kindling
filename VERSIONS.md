@@ -2,6 +2,7 @@
 
 | OPNsense | image | target | result | notes |
 |---|---|---|---|---|
+| 26.7 | `vga` UFS, amd64 | Proxmox VE 9.2.2 VM 109 (virtio-scsi, 8 GB blank target, 2 NICs) | pass | profile mapping preserved after first boot (wan=vtnet0 static, lan=vtnet1); absent opt1/opt2 skipped; GUI 200; SSH key works |
 | 26.7 | `vga` UFS, amd64 | Proxmox VE 9.2.2 VM 106 (virtio-scsi, 8 GB blank target) | pass | v0.1 build; clone ~56 s; target boots; GUI 200 at 192.168.10.241; SSH key works on first boot; hooks cleared |
 | 26.7 | `vga` UFS, amd64 | Proxmox VE 9.2.2 VM 103 (earlier build) | pass | clone ~50 s; target boots; LAN GUI 200 |
 | 26.7 | `vga` UFS, amd64 | P6 laptop bare metal (internal `ada0`) | pass (earlier run) | see OPNsense-HANDOFF.md in the parent workspace |

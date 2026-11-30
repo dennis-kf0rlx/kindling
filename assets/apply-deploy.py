@@ -30,6 +30,7 @@ import binascii
 import json
 import os
 import re
+import subprocess
 import sys
 import xml.etree.ElementTree as ET
 
@@ -132,13 +133,43 @@ def decode_key(value: str) -> str:
     return raw.strip()
 
 
+def present_interfaces() -> set[str]:
+    """Devices available on this system, or an empty set when unknown.
+
+    OPNsense runs the interface assignment wizard when the config references a
+    device that is not present (is_interface_mismatch), which silently rewrites
+    WAN/LAN.  The installer therefore only assigns devices that exist here;
+    the live system and the installed system have the same hardware.
+    """
+    if not sys.platform.startswith("freebsd"):
+        return set()
+    try:
+        out = subprocess.run(["ifconfig", "-l"], capture_output=True, text=True,
+                             check=True).stdout
+        return set(out.split())
+    except Exception:
+        return set()
+
+
 def set_interfaces(root: ET.Element, mapping: dict) -> None:
     ifaces = root.find("interfaces")
     if ifaces is None:
         ifaces = ET.SubElement(root, "interfaces")
+    present = present_interfaces()
     for role in ROLES:
         device = mapping.get(role)
         if not device:
+            continue
+        if present and device not in present:
+            if role in ("wan", "lan"):
+                raise ProfileError(
+                    f"interface {role}={device} is not present on this system "
+                    f"(available: {' '.join(sorted(present))})")
+            print(f"apply-deploy: skipping {role}={device} (not present)",
+                  file=sys.stderr)
+            node = ifaces.find(role)
+            if node is not None and node.findtext("if") not in present:
+                ifaces.remove(node)
             continue
         node = ifaces.find(role)
         if node is None:
