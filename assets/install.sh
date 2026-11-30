@@ -1,8 +1,11 @@
 #!/bin/sh
 # Stage-2 JSON installer. Runs from the stick's EFI partition; clones the boot
-# disk to the target, grows the target filesystem, applies deploy.json to the
-# cloned config, removes every installer entry point from the target and powers
-# off (or reboots).
+# disk to the target, grows the target filesystem, applies the deployment profile
+# to the cloned config, removes every installer entry point from the target and
+# powers off (or reboots).
+#
+# The EFI partition uses 8.3 names (INSTALL.SH, APPLY.PY, DEPLOY.JSN) so the
+# builder can write it with plain Python instead of mtools.
 set -eu
 
 HERE=$(dirname "$0")
@@ -18,8 +21,8 @@ first_file() {
     return 1
 }
 
-DEPLOY=$(first_file "$HERE/deploy.json" "$HERE/DEPLOY.JSON" || true)
-APPLY=$(first_file "$HERE/apply-deploy.py" "$HERE/APPLY-DEPLOY.PY" || true)
+DEPLOY=$(first_file "$HERE/deploy.json" "$HERE/DEPLOY.JSON" "$HERE/DEPLOY.JSN" || true)
+APPLY=$(first_file "$HERE/apply-deploy.py" "$HERE/APPLY-DEPLOY.PY" "$HERE/APPLY.PY" || true)
 
 log() {
     echo "install: $*" | tee -a "$LOG" > /dev/console
@@ -135,7 +138,8 @@ for hook in /mnt/target/usr/local/etc/rc.syshook.d/early/*; do
 done
 mkdir -p /mnt/esp
 if mount -t msdosfs "${DST}p1" /mnt/esp 2>/dev/null; then
-    rm -f /mnt/esp/install.sh /mnt/esp/INSTALL.SH
+    rm -f /mnt/esp/INSTALL.SH /mnt/esp/install.sh
+    rm -f /mnt/esp/APPLY.PY /mnt/esp/DEPLOY.JSN
     rm -f /mnt/esp/deploy.json /mnt/esp/apply-deploy.py
     umount /mnt/esp
 fi

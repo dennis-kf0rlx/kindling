@@ -38,15 +38,21 @@ python3 build/make_installer.py --base OPNsense-26.7-vga-amd64.img \
     --output installer.img
 ```
 
-This needs Python 3 and `mtools`. It leaves your original image alone.
+It leaves your original image alone.
 
 **3. Write it to a USB stick**
+
+On Linux or macOS:
 
 ```sh
 sudo dd if=installer.img of=/dev/sdX bs=4M conv=fsync status=progress
 ```
 
-Use 4 GB or more. `/dev/sdX` is the stick, not your computer's disk.
+On Windows, use Rufus or balenaEtcher: pick the `installer.img` file, pick the
+stick, write. Don't copy the file onto a formatted stick, it has to be written
+as an image.
+
+Use a stick of 4 GB or more. `/dev/sdX` is the stick, not your computer's disk.
 
 **4. Boot the target machine from the stick**
 

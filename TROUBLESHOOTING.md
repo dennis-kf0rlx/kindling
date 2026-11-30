@@ -10,9 +10,9 @@
   OPNsense release ships a shorter script; report it with the image version.
 - `multiple UFS2 partitions`
   Refuse-by-default: the builder will not guess. Use a clean single-root image.
-- `mcopy` failures
-  Install `mtools`; check the EFI partition has ~12 KB free (it normally has
-  ~32 MB).
+- `EFI partition is full`
+  The payload is about 20 KB and the partition normally has 32 MB free, so this
+  only happens on a heavily modified image.
 
 ## Installer (console output)
 

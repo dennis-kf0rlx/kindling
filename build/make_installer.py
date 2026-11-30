@@ -10,21 +10,20 @@ files and their exact sizes, so nothing here is hardcoded per image version.
     /usr/local/etc/rc.syshook.d/early/10-install   <- calls it unconditionally
 
 The payload (install.sh, apply-deploy.py, deploy.json) is written to the FAT EFI
-partition, which any OS can write; the stage-2 loader mounts it and execs
-install.sh.  No root, no UFS mount, no FreeBSD host.
+partition with a small built-in FAT32 writer, so the build needs nothing but
+Python: no root, no UFS mount, no mtools, no WSL.
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
-import os
 import shutil
-import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fat32  # noqa: E402
 import ufs2  # noqa: E402
 
 BASE = Path(__file__).resolve().parent
@@ -89,10 +88,11 @@ def patch(image: Path, entry: ufs2.Entry, payload: bytes, what: str) -> None:
     print(f"[installer] {what}: {len(payload)} bytes at {entry.offset}")
 
 
+# 8.3 names keep the FAT writer and the stage-2 lookups simple.
 def esp_files(deploy: Path) -> list[tuple[str, Path]]:
-    return [("install.sh", ASSETS / "install.sh"),
-            ("apply-deploy.py", ASSETS / "apply-deploy.py"),
-            ("deploy.json", deploy)]
+    return [("INSTALL.SH", ASSETS / "install.sh"),
+            ("APPLY.PY", ASSETS / "apply-deploy.py"),
+            ("DEPLOY.JSN", deploy)]
 
 
 def main() -> int:
@@ -134,6 +134,10 @@ def main() -> int:
 
         if args.verify_only:
             ok = fs.read(script) == stage2 and fs.read(hook) == hookpayload
+            with fat32.FAT32(args.base, esp.start) as volume:
+                for name, src in esp_files(args.deploy):
+                    if volume.read_file(name) != src.read_bytes():
+                        ok = False
             print(f"[installer] verify   : {'OK' if ok else 'MISMATCH'}")
             return 0 if ok else 1
 
@@ -152,12 +156,15 @@ def main() -> int:
         patch(args.output, fs.lookup(SCRIPT_PATH), stage2, "stage-2 loader")
         patch(args.output, fs.lookup(HOOK_PATH), hookpayload, "10-install hook")
 
-    env = os.environ.copy()
-    env["MTOOLS_SKIP_CHECK"] = "1"
-    for name, src in esp_files(args.deploy):
-        subprocess.run(["mcopy", "-o", "-i", f"{args.output}@@{esp.start}",
-                        str(src), f"::/{name}"], check=True, env=env)
-        print(f"[installer] ESP      : {name} ({src.stat().st_size} bytes)")
+    with fat32.FAT32(args.output, esp.start) as volume:
+        for name, src in esp_files(args.deploy):
+            volume.write_file(name, src.read_bytes())
+        volume.flush()
+        for name, src in esp_files(args.deploy):
+            written = volume.read_file(name)
+            if written != src.read_bytes():
+                raise SystemExit(f"ESP verify failed for {name}")
+            print(f"[installer] ESP      : {name} ({src.stat().st_size} bytes)")
 
     manifest = {
         "base": args.base.name,
