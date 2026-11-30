@@ -6,9 +6,20 @@
 set -eu
 
 HERE=$(dirname "$0")
-DEPLOY=$(ls "$HERE"/deploy.json "$HERE"/DEPLOY.JSON 2>/dev/null | head -1)
-APPLY=$(ls "$HERE"/apply-deploy.py "$HERE"/APPLY-DEPLOY.PY 2>/dev/null | head -1)
 LOG=/tmp/deploy.log
+
+first_file() {
+    for name in "$@"; do
+        if [ -f "$name" ]; then
+            printf '%s\n' "$name"
+            return 0
+        fi
+    done
+    return 1
+}
+
+DEPLOY=$(first_file "$HERE/deploy.json" "$HERE/DEPLOY.JSON" || true)
+APPLY=$(first_file "$HERE/apply-deploy.py" "$HERE/APPLY-DEPLOY.PY" || true)
 
 log() {
     echo "install: $*" | tee -a "$LOG" > /dev/console
@@ -47,17 +58,20 @@ TARGET=$(read_json target_disk)
 [ -n "$TARGET" ] || TARGET=auto
 if [ "$TARGET" = "auto" ]; then
     CANDIDATES=""
+    FOUND=0
     for disk in $(sysctl -n kern.disks | tr ' ' '\n' | sort); do
         case "$disk" in
             cd*|md*|sr*) continue ;;
         esac
         [ "$disk" = "$SRC" ] && continue
         CANDIDATES="$CANDIDATES $disk"
+        FOUND=$((FOUND + 1))
+        if [ "$FOUND" -eq 1 ]; then
+            TARGET=$disk
+        fi
     done
-    set -- $CANDIDATES
-    [ "$#" -ge 1 ] || fail "no target disk found (disks: $(sysctl -n kern.disks))"
-    [ "$#" -eq 1 ] || fail "multiple candidate disks ($CANDIDATES); set target_disk in deploy.json"
-    TARGET=$1
+    [ "$FOUND" -ge 1 ] || fail "no target disk found (disks: $(sysctl -n kern.disks))"
+    [ "$FOUND" -eq 1 ] || fail "multiple candidate disks ($CANDIDATES); set target_disk in deploy.json"
 fi
 DST=/dev/$TARGET
 [ -c "$DST" ] || fail "no $DST"
