@@ -58,6 +58,25 @@ def test_real_image_lookup() -> None:
     assert esp.index == 1
 
 
+def test_pad_rejects_an_overlong_replacement() -> None:
+    import make_installer
+    with pytest.raises(SystemExit):
+        make_installer.pad(b"x" * 10, 5, "test payload")
+
+
+def test_validate_profile_rejects_a_bad_address(tmp_path: Path) -> None:
+    import make_installer
+    bad = tmp_path / "deploy.json"
+    bad.write_text('{"lan": {"ip": "192.168.1.256"}}')
+    with pytest.raises(SystemExit):
+        make_installer.validate_profile(bad)
+
+
+def test_validate_profile_accepts_the_sample() -> None:
+    import make_installer
+    make_installer.validate_profile(ROOT / "assets" / "deploy.json")
+
+
 @pytest.mark.skipif(not IMAGE.is_file(), reason="no stock image available")
 def test_builder_dry_run() -> None:
     out = subprocess.run(

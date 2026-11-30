@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import ipaddress
 import json
 import os
 import re
@@ -43,6 +44,13 @@ HOSTNAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,62}$")
 
 class ProfileError(Exception):
     """Raised for an invalid deploy profile."""
+
+
+def _address(value: str, what: str) -> ipaddress.IPv4Address:
+    try:
+        return ipaddress.IPv4Address(value)
+    except ValueError:
+        raise ProfileError(f"{what} is not a valid IPv4 address: {value!r}") from None
 
 
 def _subnet_ok(value) -> bool:
@@ -84,6 +92,10 @@ def validate(profile: dict) -> None:
         raise ProfileError("wan.mode is static but wan.ip is empty")
     if "subnet" in wan and not _subnet_ok(wan["subnet"]):
         raise ProfileError("wan.subnet must be an integer from 1 to 32")
+    if mode == "static":
+        _address(str(wan.get("ip") or ""), "wan.ip")
+        if str(wan.get("gateway") or "").strip():
+            _address(str(wan.get("gateway")), "wan.gateway")
     for key in ("ip", "gateway"):
         if key in wan and not isinstance(wan[key], str):
             raise ProfileError(f"wan.{key} must be a string")
@@ -98,6 +110,21 @@ def validate(profile: dict) -> None:
     for key in ("ip", "dhcp_start", "dhcp_end"):
         if key in lan and not isinstance(lan[key], str):
             raise ProfileError(f"lan.{key} must be a string")
+    lan_ip = _address(str(lan.get("ip") or ""), "lan.ip")
+    start = str(lan.get("dhcp_start") or "").strip()
+    end = str(lan.get("dhcp_end") or "").strip()
+    if bool(start) != bool(end):
+        raise ProfileError("lan.dhcp_start and lan.dhcp_end must be given together")
+    if start and end:
+        first = _address(start, "lan.dhcp_start")
+        last = _address(end, "lan.dhcp_end")
+        network = ipaddress.IPv4Network(
+            f"{lan_ip}/{lan.get('subnet', 24)}", strict=False)
+        for label, address in (("lan.dhcp_start", first), ("lan.dhcp_end", last)):
+            if address not in network:
+                raise ProfileError(f"{label} {address} is outside {network}")
+        if first > last:
+            raise ProfileError("lan.dhcp_start must not be after lan.dhcp_end")
 
     system = profile.get("system", {})
     if not isinstance(system, dict):

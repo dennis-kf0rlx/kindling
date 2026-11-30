@@ -181,7 +181,16 @@ class FAT32:
     def _free_slot(self) -> int:
         for slot in self._slots():
             first = self._entry_at(slot)[0]
-            if first in (0x00, 0xE5):
+            if first == 0xE5:
+                return slot
+            if first == 0x00:
+                # the used entry becomes the new end-of-directory marker, so
+                # clear the next slot in case it still holds old data
+                cluster = (slot - self.data_offset) // self.cluster_size + 2
+                limit = self._cluster_offset(cluster) + self.cluster_size
+                if slot + 64 <= limit:
+                    self._fh.seek(slot + 32)
+                    self._fh.write(b"\x00" * 32)
                 return slot
         cluster = self._alloc(1)[0]
         self._fat_set(cluster, FAT_EOC)

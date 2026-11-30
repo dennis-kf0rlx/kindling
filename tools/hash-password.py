@@ -24,8 +24,9 @@ def main() -> int:
         print("the two passwords differ", file=sys.stderr)
         return 1
     digest = bcrypt.hashpw(first.encode("utf-8"), bcrypt.gensalt(10)).decode()
-    print("\nPut this in assets/deploy.json:\n")
-    print(f'  "system": {{"root_password_hash": "{digest}"}}')
+    print("\nAdd this line inside the existing \"system\" block of\n"
+          "assets/deploy.json (next to hostname and domain):\n")
+    print(f'  "root_password_hash": "{digest}"')
     return 0
 
 

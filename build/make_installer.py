@@ -144,6 +144,11 @@ def main() -> int:
         if not hook.is_file:
             raise SystemExit(f"{HOOK_PATH} is not a regular file")
         esp = ufs2.esp_partition(args.base)
+        for name, entry in ((SCRIPT_PATH, script), (HOOK_PATH, hook)):
+            if entry.size > fs.bsize:
+                raise SystemExit(
+                    f"{name} spans {entry.size} bytes, more than one UFS2 block "
+                    f"({fs.bsize}); in-place patching would corrupt the image")
         stage2 = pad(STAGE2.encode(), script.size, "stage-2 loader")
         hookpayload = pad(HOOK, hook.size, "10-install hook")
 

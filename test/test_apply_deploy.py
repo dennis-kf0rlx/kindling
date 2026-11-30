@@ -75,6 +75,37 @@ def test_root_password_hash_written(tmp_path: Path) -> None:
     assert f"<password>{digest}</password>" in config.read_text()
 
 
+def test_invalid_lan_address_rejected() -> None:
+    with pytest.raises(apply_deploy.ProfileError):
+        apply_deploy.validate({"lan": {"ip": "192.168.77.256"}})
+
+
+def test_dhcp_range_must_sit_inside_lan() -> None:
+    with pytest.raises(apply_deploy.ProfileError):
+        apply_deploy.validate({"lan": {"ip": "192.168.77.1",
+                                       "dhcp_start": "10.0.0.10",
+                                       "dhcp_end": "10.0.0.20"}})
+
+
+def test_dhcp_range_order() -> None:
+    with pytest.raises(apply_deploy.ProfileError):
+        apply_deploy.validate({"lan": {"ip": "192.168.77.1",
+                                       "dhcp_start": "192.168.77.150",
+                                       "dhcp_end": "192.168.77.120"}})
+
+
+def test_dhcp_range_needs_both_ends() -> None:
+    with pytest.raises(apply_deploy.ProfileError):
+        apply_deploy.validate({"lan": {"ip": "192.168.77.1",
+                                       "dhcp_start": "192.168.77.100"}})
+
+
+def test_static_wan_needs_a_real_address() -> None:
+    with pytest.raises(apply_deploy.ProfileError):
+        apply_deploy.validate({"lan": {"ip": "192.168.77.1"},
+                               "wan": {"mode": "static", "ip": "1.2.3.999"}})
+
+
 def test_only_wan_and_lan_are_accepted() -> None:
     apply_deploy.validate({"lan": {"ip": "192.168.1.1"},
                            "interfaces": {"wan": "igc0", "lan": "igc1"}})

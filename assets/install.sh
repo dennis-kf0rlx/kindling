@@ -64,7 +64,7 @@ if [ "$TARGET" = "auto" ]; then
     FOUND=0
     for disk in $(sysctl -n kern.disks | tr ' ' '\n' | sort); do
         case "$disk" in
-            cd*|md*|sr*) continue ;;
+            cd*|md*|sr*|fd*) continue ;;
         esac
         [ "$disk" = "$SRC" ] && continue
         CANDIDATES="$CANDIDATES $disk"
