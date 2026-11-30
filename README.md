@@ -10,6 +10,9 @@ Unofficial and experimental. It changes a stock OPNsense image, so the finished
 stick no longer matches OPNsense's published checksums. Check your download
 first.
 
+The result is a normal, unhardened OPNsense box. Read
+[Before you plug it in](#before-you-plug-it-in) before putting it on a network.
+
 ## How to use it
 
 **1. Open the settings file**
@@ -117,6 +120,35 @@ wrong assignment.
   you boot the installed system. Otherwise the VM may start the installer again.
 - The settings file sits in the open on the stick, so don't put passwords or
   permanent keys in it.
+
+## Before you plug it in
+
+The installed box is a stock OPNsense with your addresses filled in. It is not
+hardened. Out of the box it behaves like a store-bought router:
+
+- everything on the LAN can reach everything, including the internet
+- the WAN side is closed, with only OPNsense's default rules
+- no IDS, VPN, proxy or other services are set up
+- the web interface answers on the LAN address, port 443
+- the login is whatever the source image had; on a stock OPNsense image that is
+  `root` with the password `opnsense`, and a customised image keeps its own
+
+If your profile turned on SSH, it listens on the LAN only, with root login and
+your key. Turn it off once you're done.
+
+None of that is unusual for a fresh OPNsense install, but it isn't a hardened
+appliance either. Before you trust it with a real network:
+
+1. Log in, change the root password, and make your own admin user.
+2. Read the firewall rules. The default rule lets all LAN traffic out.
+3. Update OPNsense.
+4. Enable only the services you actually use.
+5. Check the WAN side is closed from the outside.
+6. Turn SSH off if you don't need it.
+
+Security and operation of the finished firewall are your responsibility. This
+tool only writes the addresses and login key from your profile; it doesn't
+harden anything for you.
 
 ## Tested
 
