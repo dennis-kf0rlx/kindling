@@ -1,4 +1,8 @@
-# opnsense-json-installer
+# kindling
+
+![Kindling starting a small fire](assets/kindling.jpg)
+
+*Photo: Billy Hathorn, CC BY 3.0, via [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Kindling_for_starting_a_campfire_IMG_2454.JPG).*
 
 Build a USB stick that installs OPNsense and sets it up by itself.
 

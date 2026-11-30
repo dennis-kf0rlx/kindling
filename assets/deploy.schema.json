@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.invalid/opnsense-json-installer/deploy.schema.json",
+  "$id": "https://example.invalid/kindling/deploy.schema.json",
   "title": "OPNsense deployment profile",
   "type": "object",
   "additionalProperties": false,
