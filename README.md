@@ -172,6 +172,20 @@ Everything is optional except the LAN address.
 If the disk is too small (under about 3 GB) it stops before writing anything. If
 it finds more than one empty disk, it stops and asks you to name one.
 
+To make a `root_password_hash`, run the helper on the machine that builds the
+stick (it asks for the password twice and prints the hash):
+
+```sh
+python -m pip install bcrypt
+python tools/hash-password.py
+```
+
+On Linux or macOS you can use `htpasswd` instead, if it is installed:
+
+```sh
+htpasswd -bnBC 10 "" 'your password' | tr -d ':\n'
+```
+
 ## Which port is which
 
 **WAN** is the port that goes to the internet — usually the built-in network
@@ -179,7 +193,9 @@ socket on the motherboard. **LAN** is the port your own devices plug into — on
 mini PC that is normally the USB network adapter.
 
 With one built-in port and one USB adapter there's nothing to do; the tool
-picks that way round automatically. If you have a different layout, the
+picks that way round automatically. With two or more ports on the board and no
+USB adapter, the first port (lowest number) becomes WAN and the next one becomes
+LAN — `igc0` and `igc1`, for example. If you have a different layout, the
 installer prints the ports it found:
 
 ```
