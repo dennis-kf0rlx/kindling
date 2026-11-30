@@ -13,6 +13,18 @@ first.
 The result is a normal, unhardened OPNsense box. Read
 [Before you plug it in](#before-you-plug-it-in) before putting it on a network.
 
+## What you need
+
+- Python 3.9 or newer. Nothing else. On Windows install it from
+  <https://www.python.org/downloads/windows/> and tick "Add python.exe to PATH".
+- A stock OPNsense **vga** USB image from <https://opnsense.org/download/>.
+  Pick `vga`, `amd64`, then unpack the `.bz2` file to get the `.img`. Nano, ZFS
+  and serial images aren't supported.
+- Something to write the image to a USB stick: `dd` on Linux or macOS,
+  <https://rufus.ie/> or <https://etcher.balena.io/> on Windows.
+
+Windows users don't need WSL or extra packages.
+
 ## How to use it
 
 **1. Open the settings file**
@@ -40,6 +52,9 @@ wants it.
 python3 build/make_installer.py --base OPNsense-26.7-vga-amd64.img \
     --output installer.img
 ```
+
+On Windows the command is the same, in Command Prompt (`python` instead of
+`python3` if you like).
 
 It leaves your original image alone.
 
