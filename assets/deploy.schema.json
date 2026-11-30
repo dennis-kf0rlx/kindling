@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/opnsense-json-installer/deploy.schema.json",
+  "title": "OPNsense deployment profile",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "target_disk": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Target disk name (e.g. ada0, nda0, vtbd0) or 'auto'."
+    },
+    "shutdown": {
+      "enum": ["halt", "reboot"],
+      "default": "halt"
+    },
+    "interfaces": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "wan": {"$ref": "#/$defs/device"},
+        "lan": {"$ref": "#/$defs/device"},
+        "opt1": {"$ref": "#/$defs/device"},
+        "opt2": {"$ref": "#/$defs/device"},
+        "opt3": {"$ref": "#/$defs/device"},
+        "opt4": {"$ref": "#/$defs/device"},
+        "opt5": {"$ref": "#/$defs/device"},
+        "opt6": {"$ref": "#/$defs/device"},
+        "opt7": {"$ref": "#/$defs/device"},
+        "opt8": {"$ref": "#/$defs/device"}
+      }
+    },
+    "wan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode"],
+      "properties": {
+        "mode": {"enum": ["dhcp", "static"]},
+        "ip": {"type": "string"},
+        "subnet": {"type": "integer", "minimum": 1, "maximum": 32},
+        "gateway": {"type": "string"}
+      }
+    },
+    "lan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ip"],
+      "properties": {
+        "ip": {"type": "string"},
+        "subnet": {"type": "integer", "minimum": 1, "maximum": 32},
+        "dhcp_start": {"type": "string"},
+        "dhcp_end": {"type": "string"}
+      }
+    },
+    "system": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "hostname": {"type": "string"},
+        "domain": {"type": "string"},
+        "ssh_lan": {"type": "boolean"},
+        "ssh_pubkey": {"type": "string"}
+      }
+    }
+  },
+  "$defs": {
+    "device": {"type": "string", "pattern": "^[a-z0-9]+$"}
+  }
+}

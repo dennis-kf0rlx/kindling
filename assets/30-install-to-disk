@@ -1,6 +1,0 @@
-#!/bin/sh
-rootdev=$(mount -p | awk '$2 == "/" { print $1; exit }')
-[ "$rootdev" = "/dev/ufs/OPNsense_Install" ] || exit 0
-[ -f /root/install-to-disk.sh ] || exit 0
-/bin/sh /root/install-to-disk.sh
-exit 0

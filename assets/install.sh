@@ -1,90 +1,126 @@
 #!/bin/sh
-# JSON-driven installer payload, executed from the stick's EFI partition by
-# /root/install-to-disk.sh. Clones the boot disk to the target, then applies
-# /conf/deploy.json to the cloned config before the target's first boot.
+# Stage-2 JSON installer. Runs from the stick's EFI partition; clones the boot
+# disk to the target, grows the target filesystem, applies deploy.json to the
+# cloned config, removes every installer entry point from the target and powers
+# off (or reboots).
 set -eu
 
 HERE=$(dirname "$0")
 DEPLOY=$(ls "$HERE"/deploy.json "$HERE"/DEPLOY.JSON 2>/dev/null | head -1)
 APPLY=$(ls "$HERE"/apply-deploy.py "$HERE"/APPLY-DEPLOY.PY 2>/dev/null | head -1)
+LOG=/tmp/deploy.log
+
+log() {
+    echo "install: $*" | tee -a "$LOG" > /dev/console
+}
 
 fail() {
-    echo "install.sh: $*" > /dev/console
+    log "FAILED: $*"
     exit 1
 }
 
-# Source disk: the device backing /, minus /dev/ and the pN suffix.
+[ -n "${DEPLOY:-}" ] || fail "deploy.json missing on the EFI partition"
+[ -n "${APPLY:-}" ] || fail "apply-deploy.py missing on the EFI partition"
+
+# --- source disk: the filesystem backing / -----------------------------------
 real=$(glabel status 2>/dev/null | awk '$1 ~ /^ufs\// {print $3; exit}')
 [ -n "$real" ] || real=$(df -P / | awk 'NR==2 { print $1 }')
 SRC=$(printf '%s\n' "$real" | sed -e 's|^/dev/||' -e 's|p[0-9][0-9]*$||')
-[ -c "/dev/$SRC" ] || fail "no /dev/$SRC (root $rootdev)"
+[ -c "/dev/$SRC" ] || fail "no /dev/$SRC (root is $real)"
 
-read_target() {
-    python3 - "$DEPLOY" <<'PY' 2>/dev/null || echo auto
+# --- target disk --------------------------------------------------------------
+read_json() {
+    python3 - "$DEPLOY" "$1" <<'PY' 2>/dev/null || true
 import json, sys
 try:
     with open(sys.argv[1], encoding="utf-8") as handle:
-        print(json.load(handle).get("target_disk", "auto"))
+        value = json.load(handle)
+    for key in sys.argv[2].split("."):
+        value = value.get(key)
+    print("" if value is None else value)
 except Exception:
-    print("auto")
+    print("")
 PY
 }
 
-TARGET=$(read_target)
+TARGET=$(read_json target_disk)
 [ -n "$TARGET" ] || TARGET=auto
 if [ "$TARGET" = "auto" ]; then
-    TARGET=""
+    CANDIDATES=""
     for disk in $(sysctl -n kern.disks | tr ' ' '\n' | sort); do
         case "$disk" in
             cd*|md*|sr*) continue ;;
         esac
         [ "$disk" = "$SRC" ] && continue
-        TARGET=$disk
-        break
+        CANDIDATES="$CANDIDATES $disk"
     done
+    set -- $CANDIDATES
+    [ "$#" -ge 1 ] || fail "no target disk found (disks: $(sysctl -n kern.disks))"
+    [ "$#" -eq 1 ] || fail "multiple candidate disks ($CANDIDATES); set target_disk in deploy.json"
+    TARGET=$1
 fi
-[ -n "$TARGET" ] || fail "no target disk (disks: $(sysctl -n kern.disks))"
-[ "$TARGET" != "$SRC" ] || fail "refusing to write the source disk $SRC"
 DST=/dev/$TARGET
 [ -c "$DST" ] || fail "no $DST"
+[ "$TARGET" != "$SRC" ] || fail "refusing to write the source disk $SRC"
 
-# Clone the active GPT extent.
+# --- size pre-check -----------------------------------------------------------
 END_SEC=$(gpart show "$SRC" | awk '/^[[:space:]]+[0-9]/ { end = $1 + $2 } END { print end }')
-[ -n "$END_SEC" ] || fail "cannot read extent of $SRC"
-COUNT=$(( (END_SEC * 512 + 4194303) / 4194304 ))
-echo "install.sh: $SRC -> $TARGET (${COUNT} x 4M)" > /dev/console
+[ -n "$END_SEC" ] || fail "cannot read the extent of $SRC"
+NEED=$(( END_SEC * 512 ))
+T_SEC=$(gpart show "$DST" | awk '/^[[:space:]]+[0-9]/ { end = $1 + $2 } END { print end }')
+[ -n "$T_SEC" ] || fail "cannot read the size of $DST"
+T_BYTES=$(( T_SEC * 512 ))
+[ "$T_BYTES" -ge "$NEED" ] || fail "target $DST is $T_BYTES bytes, need at least $NEED"
+
+COUNT=$(( (NEED + 4194303) / 4194304 ))
+log "$SRC -> $TARGET ($END_SEC sectors, $COUNT x 4M)"
+
+# --- clone --------------------------------------------------------------------
 dd if="/dev/$SRC" of="$DST" bs=4M count="$COUNT" status=progress
 sync
 
-# Grow the cloned filesystem.
 gpart recover "$DST" || true
 PART_IDX=$(gpart show -p "$DST" | awk '/freebsd-ufs/ { sub(/.*p/, "", $3); print $3; exit }')
 [ -n "$PART_IDX" ] || fail "no UFS partition on $DST"
 gpart resize -i "$PART_IDX" "$DST" || true
 growfs -y "${DST}p${PART_IDX}" || true
 
-# Apply the deployment profile to the cloned config.
+# --- apply profile ------------------------------------------------------------
 mkdir -p /mnt/target
-mount -t ufs "${DST}p${PART_IDX}" /mnt/target
+mount -t ufs "${DST}p${PART_IDX}" /mnt/target || fail "cannot mount the target"
 mkdir -p /mnt/target/usr/local/sbin
 cp "$APPLY" /mnt/target/usr/local/sbin/apply-deploy.py
 chmod 755 /mnt/target/usr/local/sbin/apply-deploy.py
 cp "$DEPLOY" /mnt/target/conf/deploy.json
 python3 /mnt/target/usr/local/sbin/apply-deploy.py \
-    /mnt/target/conf/deploy.json /mnt/target/conf/config.xml
+    /mnt/target/conf/deploy.json /mnt/target/conf/config.xml || fail "apply-deploy.py failed"
+python3 -c 'import sys, xml.etree.ElementTree as ET; ET.parse(sys.argv[1])' \
+    /mnt/target/conf/config.xml || fail "patched config.xml does not parse"
+
+# --- remove every installer entry point from the target ----------------------
 rm -f /mnt/target/conf/deploy.json
-rm -f /mnt/target/usr/local/etc/rc.syshook.d/early/10-install
 rm -f /mnt/target/etc/rc.local
 rm -f /mnt/target/root/install-to-disk.sh
+for hook in /mnt/target/usr/local/etc/rc.syshook.d/early/*; do
+    case "$hook" in
+        *10-install|*10-autoinstall) rm -f "$hook" ;;
+    esac
+done
 mkdir -p /mnt/esp
 if mount -t msdosfs "${DST}p1" /mnt/esp 2>/dev/null; then
     rm -f /mnt/esp/install.sh /mnt/esp/INSTALL.SH
     rm -f /mnt/esp/deploy.json /mnt/esp/apply-deploy.py
     umount /mnt/esp
 fi
+
+mkdir -p /mnt/target/var/log
+cp "$LOG" /mnt/target/var/log/deploy.log 2>/dev/null || true
 touch /mnt/target/root/.install-done
 sync
-umount /mnt/target
+umount /mnt/target || fail "cannot unmount the target"
 
-echo "install.sh: deploy complete on $TARGET; powering off" > /dev/console
-halt -p
+ACTION=$(read_json shutdown)
+case "${ACTION:-halt}" in
+    reboot) log "done on $TARGET; rebooting"; reboot ;;
+    *)      log "done on $TARGET; powering off"; halt -p ;;
+esac

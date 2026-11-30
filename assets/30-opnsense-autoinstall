@@ -1,3 +1,0 @@
-#!/bin/sh
-[ -x /usr/local/sbin/opnsense-autoinstall ] && /usr/local/sbin/opnsense-autoinstall
-exit 0

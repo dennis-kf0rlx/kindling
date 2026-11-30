@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """Apply a JSON deployment profile to an OPNsense config.xml.
 
-Usage: apply-deploy.py <deploy.json> <config.xml>
+Usage: apply-deploy.py <deploy.json> <config.xml> [--dry-run]
 
-Only the standard library is used (json, xml.etree.ElementTree) so the file
-runs inside the OPNsense live/installed image without extra packages.
+Standard library only (json, xml.etree.ElementTree), so it runs inside the
+OPNsense live/installed image without extra packages.
 
-deploy.json schema (all keys optional):
+Profile schema (see assets/deploy.schema.json):
 
   {
     "target_disk": "auto" | "<disk>",
+    "shutdown": "halt" | "reboot",
     "interfaces": {"wan": "igc0", "lan": "igc1", "opt1": "igc2", "opt2": "igc3"},
     "wan": {"mode": "dhcp" | "static", "ip": "", "subnet": 24, "gateway": ""},
     "lan": {"ip": "192.168.77.1", "subnet": 24,
@@ -18,23 +19,92 @@ deploy.json schema (all keys optional):
                "ssh_lan": true, "ssh_pubkey": "ssh-ed25519 ..."}
   }
 
-`ssh_pubkey` is accepted either as a literal OpenSSH one-line key or as a
-base64-encoded copy of it; base64 is detected when the value does not start
-with a known key prefix ("ssh-", "ecdsa-", "sk-").
+`ssh_pubkey` may be a literal OpenSSH one-line key or a base64-encoded copy;
+base64 is detected when the value does not start with a known key prefix.
+config.xml stores <authorizedkeys> base64-encoded; auth.inc decodes it.
 """
 from __future__ import annotations
 
 import base64
 import binascii
 import json
+import os
+import re
 import sys
 import xml.etree.ElementTree as ET
 
 WAN_GATEWAY_NAME = "WAN_DEPLOY"
+ROLES = ("wan", "lan", "opt1", "opt2", "opt3", "opt4", "opt5", "opt6",
+         "opt7", "opt8")
+TOP_KEYS = {"target_disk", "shutdown", "interfaces", "wan", "lan", "system"}
+HOSTNAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,62}$")
+
+
+class ProfileError(Exception):
+    """Raised for an invalid deploy profile."""
+
+
+def validate(profile: dict) -> None:
+    if not isinstance(profile, dict):
+        raise ProfileError("profile must be a JSON object")
+    unknown = set(profile) - TOP_KEYS
+    if unknown:
+        raise ProfileError(f"unknown top-level keys: {', '.join(sorted(unknown))}")
+    disk = profile.get("target_disk", "auto")
+    if not isinstance(disk, str) or not disk:
+        raise ProfileError("target_disk must be a non-empty string")
+    shutdown = profile.get("shutdown", "halt")
+    if shutdown not in ("halt", "reboot"):
+        raise ProfileError("shutdown must be 'halt' or 'reboot'")
+
+    interfaces = profile.get("interfaces", {})
+    if not isinstance(interfaces, dict):
+        raise ProfileError("interfaces must be an object")
+    for role, device in interfaces.items():
+        if role not in ROLES:
+            raise ProfileError(f"interfaces: unknown role {role!r}")
+        if not isinstance(device, str) or not re.match(r"^[a-z0-9]+$", device):
+            raise ProfileError(f"interfaces.{role} must be a device name")
+
+    wan = profile.get("wan", {})
+    if not isinstance(wan, dict):
+        raise ProfileError("wan must be an object")
+    mode = wan.get("mode", "dhcp")
+    if mode not in ("dhcp", "static"):
+        raise ProfileError("wan.mode must be 'dhcp' or 'static'")
+    if mode == "static" and not str(wan.get("ip") or "").strip():
+        raise ProfileError("wan.mode is static but wan.ip is empty")
+    for key in ("subnet",):
+        if key in wan and not isinstance(wan[key], int):
+            raise ProfileError(f"wan.{key} must be an integer")
+    for key in ("ip", "gateway"):
+        if key in wan and not isinstance(wan[key], str):
+            raise ProfileError(f"wan.{key} must be a string")
+
+    lan = profile.get("lan", {})
+    if not isinstance(lan, dict):
+        raise ProfileError("lan must be an object")
+    if not str(lan.get("ip") or "").strip():
+        raise ProfileError("lan.ip is required")
+    if not isinstance(lan.get("subnet", 24), int):
+        raise ProfileError("lan.subnet must be an integer")
+    for key in ("ip", "dhcp_start", "dhcp_end"):
+        if key in lan and not isinstance(lan[key], str):
+            raise ProfileError(f"lan.{key} must be a string")
+
+    system = profile.get("system", {})
+    if not isinstance(system, dict):
+        raise ProfileError("system must be an object")
+    hostname = str(system.get("hostname") or "")
+    if hostname and not HOSTNAME_RE.match(hostname):
+        raise ProfileError("system.hostname is not a valid host name")
+    if "ssh_lan" in system and not isinstance(system["ssh_lan"], bool):
+        raise ProfileError("system.ssh_lan must be a boolean")
+    if "ssh_pubkey" in system and not isinstance(system["ssh_pubkey"], str):
+        raise ProfileError("system.ssh_pubkey must be a string")
 
 
 def child(parent: ET.Element, tag: str, text=None) -> ET.Element:
-    """Return parent/tag, creating it when missing, and set its text."""
     node = parent.find(tag)
     if node is None:
         node = ET.SubElement(parent, tag)
@@ -66,7 +136,7 @@ def set_interfaces(root: ET.Element, mapping: dict) -> None:
     ifaces = root.find("interfaces")
     if ifaces is None:
         ifaces = ET.SubElement(root, "interfaces")
-    for role in ("wan", "lan", "opt1", "opt2"):
+    for role in ROLES:
         device = mapping.get(role)
         if not device:
             continue
@@ -96,10 +166,8 @@ def set_gateway(root: ET.Element, wan: dict) -> None:
         child(item, "interface", "wan")
         child(item, "ipprotocol", "inet")
     child(item, "gateway", address)
-    # IPv4 static WAN needs the gateway attached to the interface.
-    ifaces = root.find("interfaces")
-    wan_node = ifaces.find("wan")
-    child(wan_node, "gateway", WAN_GATEWAY_NAME)
+    node = root.find("interfaces").find("wan")
+    child(node, "gateway", WAN_GATEWAY_NAME)
 
 
 def set_wan(root: ET.Element, wan: dict) -> None:
@@ -109,10 +177,7 @@ def set_wan(root: ET.Element, wan: dict) -> None:
         node = ET.SubElement(ifaces, "wan")
     mode = (wan.get("mode") or "dhcp").lower()
     if mode == "static":
-        address = (wan.get("ip") or "").strip()
-        if not address:
-            raise SystemExit("wan.mode is static but wan.ip is empty")
-        child(node, "ipaddr", address)
+        child(node, "ipaddr", (wan.get("ip") or "").strip())
         child(node, "subnet", wan.get("subnet") or 24)
         set_gateway(root, wan)
     else:
@@ -162,10 +227,8 @@ def set_lan(root: ET.Element, lan: dict) -> None:
     node = ifaces.find("lan")
     if node is None:
         node = ET.SubElement(ifaces, "lan")
-    address = (lan.get("ip") or "").strip()
-    if address:
-        child(node, "ipaddr", address)
-        child(node, "subnet", lan.get("subnet") or 24)
+    child(node, "ipaddr", (lan.get("ip") or "").strip())
+    child(node, "subnet", lan.get("subnet") or 24)
     start = (lan.get("dhcp_start") or "").strip()
     end = (lan.get("dhcp_end") or "").strip()
     if start and end:
@@ -196,8 +259,6 @@ def set_system(root: ET.Element, system: dict) -> None:
 
     key = decode_key(system.get("ssh_pubkey") or "")
     if key:
-        # config.xml stores authorizedkeys base64-encoded; auth.inc decodes it
-        # when writing /root/.ssh/authorized_keys.
         encoded = base64.b64encode((key + "\n").encode("utf-8")).decode("ascii")
         for user in node.findall("user"):
             name = user.find("name")
@@ -206,24 +267,45 @@ def set_system(root: ET.Element, system: dict) -> None:
                 break
 
 
-def main(argv: list[str]) -> int:
-    if len(argv) != 3:
-        print(__doc__.strip().splitlines()[2], file=sys.stderr)
-        return 2
-    deploy_path, config_path = argv[1], argv[2]
-    with open(deploy_path, encoding="utf-8") as handle:
-        deploy = json.load(handle)
-
+def apply(deploy: dict, config_path: str, dry_run: bool = False) -> None:
     tree = ET.parse(config_path)
     root = tree.getroot()
+    if root.tag != "opnsense":
+        raise ProfileError(f"{config_path}: unexpected root element {root.tag!r}")
 
     set_interfaces(root, deploy.get("interfaces") or {})
     set_wan(root, deploy.get("wan") or {})
     set_lan(root, deploy.get("lan") or {})
     set_system(root, deploy.get("system") or {})
 
-    tree.write(config_path, encoding="utf-8", xml_declaration=True)
-    print(f"applied {deploy_path} -> {config_path}")
+    if dry_run:
+        ET.indent(tree)
+        sys.stdout.write(ET.tostring(root, encoding="unicode") + "\n")
+        return
+    tmp = f"{config_path}.new"
+    tree.write(tmp, encoding="utf-8", xml_declaration=True)
+    ET.parse(tmp)  # fail before replacing a good config
+    os.replace(tmp, config_path)
+
+
+def main(argv: list[str]) -> int:
+    args = [a for a in argv[1:] if a != "--dry-run"]
+    dry_run = "--dry-run" in argv[1:]
+    if len(args) != 2:
+        print("usage: apply-deploy.py <deploy.json> <config.xml> [--dry-run]",
+              file=sys.stderr)
+        return 2
+    deploy_path, config_path = args
+    with open(deploy_path, encoding="utf-8") as handle:
+        deploy = json.load(handle)
+    try:
+        validate(deploy)
+        apply(deploy, config_path, dry_run)
+    except (ProfileError, ET.ParseError) as exc:
+        print(f"apply-deploy: {exc}", file=sys.stderr)
+        return 1
+    if not dry_run:
+        print(f"applied {deploy_path} -> {config_path}")
     return 0
 
 

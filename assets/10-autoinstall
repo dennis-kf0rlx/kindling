@@ -1,3 +1,0 @@
-#!/bin/sh
-[ -f /root/.install-done ] && exit 0
-exec /bin/sh /root/install-to-disk.sh
