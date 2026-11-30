@@ -166,7 +166,7 @@ Everything is optional except the LAN address.
 | `lan` | The network side: the firewall's own address, the subnet size, and the range of addresses it hands out. |
 | `system` | Hostname (the box's name) and domain. |
 | `ssh_pubkey` | Optional. Lets you log in over SSH instead of the console. |
-| `root_password_hash` | Optional bcrypt hash (`$2y$10$...`) for the root password, so the box isn't left on the stock `opnsense` login. |
+| `root_password_hash` | Optional bcrypt hash (`$2y$` or `$2b$`) for the root password, so the box isn't left on the stock `opnsense` login. `tools/hash-password.py` prints one. |
 | `shutdown` | `"halt"` (switch off, the default) or `"reboot"` when the install finishes. |
 
 If the disk is too small (under about 3 GB) it stops before writing anything. If
