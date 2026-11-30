@@ -1,61 +1,30 @@
 # opnsense-json-installer
 
-Turn a stock OPNsense **vga** USB image into a **zero-touch, JSON-driven**
-installer — built without root, without mounting UFS, and without a FreeBSD or
-QEMU build host.
+A bootable OPNsense installer that configures itself. Drop in a small JSON
+profile, boot it on the target machine, and it copies itself onto the disk,
+applies the profile and powers off. No second USB stick, no key presses, no
+clicking through the installer menu.
 
-> **Experimental.** This is not an official OPNsense tool. It patches a vendor
-> image in place, so the result no longer matches OPNsense's published
-> signatures. Verify the stock image before patching.
+It's experimental and unofficial. The tool modifies a stock OPNsense image, so
+the result no longer matches the published checksums. Verify your download
+before building anything.
 
 ## Why
 
-OPNsense's supported unattended path is the [OPNsense
-Importer](https://docs.opnsense.org/manual/install.html#opnsense-importer): put an
-unencrypted `config.xml` under `/conf` on a second FAT32 stick, boot the
-installer, press a key and type the device name. That works, but it is
-interactive and needs two sticks.
+OPNsense's supported way to preload a config is the
+[importer](https://docs.opnsense.org/manual/install.html#opnsense-importer): put
+an unencrypted `config.xml` on a second FAT32 stick, boot the installer, press a
+key and type the device name. That's fine for one box. It gets tedious when
+you're rolling out a batch of firewalls or rebuilding lab VMs, and you still
+have to assign interfaces by hand afterwards.
 
-This tool removes the key press and the second stick: boot it, and it clones
-itself to the target disk, applies a JSON profile and powers off.
-
-Use the official importer if you only deploy occasionally. Use this if you are
-refreshing a fleet, rebuilding lab VMs, or provisioning appliances remotely.
-
-## How it works
-
-An OPNsense vga image contains two small shell scripts that drive the install:
-
-| path | 26.7 size |
-|---|---|
-| `/root/install-to-disk.sh` | 1190 bytes |
-| `/usr/local/etc/rc.syshook.d/early/10-install` | 85 bytes |
-
-`build/ufs2.py` reads the UFS2 filesystem directly, so the builder knows the
-exact size of each file without mounting anything. A UFS file can be overwritten
-in place when the replacement fits the existing size — the inode, block
-pointers and directory entry stay untouched. The builder:
-
-1. replaces `install-to-disk.sh` with a *stage-2 loader* that finds the FAT EFI
-   partition (`glabel` → `fstyp`), mounts it and execs `install.sh` from it;
-2. replaces `10-install` with an unconditional one-liner that calls the loader
-   (the stock hook exits when `/root/.install-done` exists);
-3. copies the payload to the EFI partition, which any OS can write.
-
-At boot the payload clones the boot disk to the target, grows the target
-filesystem, applies `deploy.json` to the cloned `config.xml`, removes every
-installer entry point from the target, and halts.
-
-```
-stock .img ──ufs2.py──► patch 2 scripts ──mtools──► EFI payload ──► installer .img
-```
+This does the same job with one stick and no interaction.
 
 ## Requirements
 
-- Python 3.9+ and `mtools` (`mcopy`) on the build host
-- A stock OPNsense **vga** image (`OPNsense-*.img`); nano/ZFS/serial images are
-  not supported
-- Root only to write the finished image to the physical stick
+- Python 3.9+ and `mtools` on the machine that builds the image
+- a stock OPNsense **vga** image (nano, ZFS and serial images aren't supported)
+- root only at the end, when you write the finished image to the USB drive
 
 ## Build and flash
 
@@ -64,16 +33,15 @@ python3 build/make_installer.py --base usb-base.img --output usb-installer.img
 sudo dd if=usb-installer.img of=/dev/sdX bs=4M conv=fsync status=progress
 ```
 
-Useful flags: `--dry-run` (report, write nothing), `--verify-only` (check that an
-image already carries the current assets), `--deploy profile.json`.
+`--dry-run` reports what would be changed without writing anything.
+`--verify-only` checks that an image already carries the current assets.
+`--deploy profile.json` builds with a different profile. The builder also
+writes a `.json` manifest next to the output with the checksums.
 
-The builder writes a `<output>.json` manifest with the source/output SHA-256 and
-the patched offsets/sizes.
+## The profile
 
-## deploy.json
-
-See `assets/deploy.schema.json`. Default profile targets the 4-port Intel
-I226-V (`igc0..igc3`):
+`assets/deploy.schema.json` describes every field. The default profile is set up
+for a 4-port Intel I226-V board:
 
 ```json
 {
@@ -88,47 +56,48 @@ I226-V (`igc0..igc3`):
 }
 ```
 
-- `target_disk: auto` picks the only non-root, non-CD disk; with several
-  candidates the installer **stops** and asks for an explicit disk.
-- Only devices present on the machine are assigned. `wan`/`lan` must exist
-  (the installer fails otherwise); absent `opt*` devices are skipped, because
-  OPNsense's `is_interface_mismatch()` would otherwise run the interface
-  assignment wizard on first boot and silently rewrite WAN/LAN.
-- The installer refuses a target smaller than the source extent (~2.65 GB for
-  26.7). Use 4 GB or more; 8–16 GB is comfortable.
-- `ssh_pubkey` is stored base64-encoded in `config.xml` (OPNsense decodes it);
-  root login is enabled deliberately so the key works on first boot.
-- Secrets in `deploy.json` end up readable on the FAT partition: use a
-  temporary key and rotate it after install.
+`target_disk: auto` takes the only non-root, non-CD disk it finds. If there's
+more than one candidate it stops and tells you to name the disk, rather than
+guessing and wiping the wrong thing.
 
-## Minimum disk
+Interface names have to match hardware that's actually there. `wan` and `lan`
+are required and the installer fails if they're missing. Optional interfaces
+that aren't plugged in are skipped, because OPNsense runs its interface
+assignment wizard on first boot if the config mentions hardware it can't find,
+and that quietly renames WAN and LAN.
 
-| item | value |
-|---|---|
-| hard floor (cloned extent) | 2,642,503,168 bytes ≈ 2.65 GB |
-| practical minimum | 4 GB |
-| comfortable | 8–16 GB |
+The installer won't write to a disk smaller than the source image. For 26.7
+that's about 2.65 GB, so use 4 GB or more; 8–16 GB is comfortable.
 
-## Validated
+The SSH key ends up base64-encoded in `config.xml` and root login is enabled so
+the key works on the very first boot. Remember that `deploy.json` sits in clear
+text on the FAT partition of the stick, so use a throwaway key and replace it
+after the install.
 
-See [VERSIONS.md](VERSIONS.md). The current line was tested end-to-end on
-Proxmox VE 9.2.2 with OPNsense 26.7: clone in ~50 s, target boots, LAN GUI HTTP
-200, SSH key login works.
+## What's been tested
 
-## Security / legal
+Proxmox VE 9.2.2 with OPNsense 26.7, two virtio NICs, an 8 GB blank target.
+Install takes about 50 seconds, the target boots, the GUI answers on the LAN
+address from the profile, and SSH key login works. Details and the exact
+profiles are in [VERSIONS.md](VERSIONS.md) and `test/`.
 
-- Patching invalidates the OPNsense image signature; verify the stock image
-  before patching and keep the manifest hashes.
-- The build is unsigned and the payload is world-readable on the stick.
-- OPNsense is a registered trademark of Deciso B.V. This project is not
-  affiliated with or supported by Deciso or the OPNsense project.
+## Security and legal
+
+Patching an image invalidates its signature. Check the stock image before you
+build and keep the checksums the builder prints. The payload is readable by
+anyone with the stick.
+
+OPNsense is a registered trademark of Deciso B.V. This project isn't affiliated
+with or supported by Deciso or the OPNsense project.
 
 ## Alternatives
 
-- Official interactive importer: <https://docs.opnsense.org/manual/install.html>
-- Official image build system (root + FreeBSD): <https://github.com/opnsense/tools>
-- Configuration automation after install: Ansible collections / OPNsense REST API
+- The official interactive importer:
+  <https://docs.opnsense.org/manual/install.html>
+- The official image build system (needs root and a FreeBSD host):
+  <https://github.com/opnsense/tools>
+- Configuring after the fact with Ansible or the OPNsense REST API
 
 ## License
 
-BSD-2-Clause. See [LICENSE](LICENSE).
+BSD-2-Clause, see [LICENSE](LICENSE).

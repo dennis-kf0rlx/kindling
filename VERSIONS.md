@@ -1,26 +1,30 @@
-# Tested images and results
+# Tested
 
-| OPNsense | image | target | result | notes |
-|---|---|---|---|---|
-| 26.7 | `vga` UFS, amd64 | Proxmox VE 9.2.2 VM 109 (virtio-scsi, 8 GB blank target, 2 NICs) | pass | profile mapping preserved after first boot (wan=vtnet0 static, lan=vtnet1); absent opt1/opt2 skipped; GUI 200; SSH key works |
-| 26.7 | `vga` UFS, amd64 | Proxmox VE 9.2.2 VM 106 (virtio-scsi, 8 GB blank target) | pass | v0.1 build; clone ~56 s; target boots; GUI 200 at 192.168.10.241; SSH key works on first boot; hooks cleared |
-| 26.7 | `vga` UFS, amd64 | Proxmox VE 9.2.2 VM 103 (earlier build) | pass | clone ~50 s; target boots; LAN GUI 200 |
-| 26.7 | `vga` UFS, amd64 | P6 laptop bare metal (internal `ada0`) | pass (earlier run) | see OPNsense-HANDOFF.md in the parent workspace |
+| OPNsense | target | result |
+|---|---|---|
+| 26.7 vga (UFS) | Proxmox VE 9.2.2, QEMU virtio-scsi, 8 GB blank disk, two virtio NICs | works |
+| 26.7 vga (UFS) | mini PC, internal SATA disk | works |
 
-Reproduce:
+What "works" means here: the installer clones in about 50 seconds, the target
+boots, the LAN GUI answers on the address from the profile, the SSH key from the
+profile logs in on the first boot, and the installer is gone from the installed
+system.
+
+## Reproducing
 
 ```sh
-sha256sum usb-base.img            # record the stock image hash
-python3 build/make_installer.py --base usb-base.img --output usb-installer.img
-# boot, then verify: GUI reachable, hostname/LAN from deploy.json, no re-install
+sha256sum usb-base.img
+python3 build/make_installer.py --base usb-base.img --output usb-installer.img \
+    --deploy test/fixtures/deploy-vm-test.json
 ```
 
-## Known behaviours
+`test/README.md` has the full VM walkthrough.
 
-- **VM boot order:** with both the installer disk and the target attached,
-  SeaBIOS may fall back to the installer disk and re-run the clone. Detach the
-  installer disk (or remove it from the boot order) before booting the target.
-  Real hardware does not have this ambiguity.
-- **Re-install protection:** the target is cleaned (hooks, `rc.local`,
-  `/root/install-to-disk.sh`, EFI payload) and gets `/root/.install-done`, so
-  it cannot re-enter the installer.
+## Known issues
+
+- **VM boot order.** If the installer disk and the target disk are both attached,
+  SeaBIOS can fall back to the installer and run the clone again. Remove the
+  installer disk from the VM before booting the target. On real hardware you
+  just unplug the stick.
+- **Interface names.** The profile has to name devices that exist. See the
+  interface section in [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
