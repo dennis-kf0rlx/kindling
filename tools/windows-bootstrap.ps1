@@ -16,6 +16,10 @@ $img = "$env:USERPROFILE\OPNsense-26.7-vga-amd64.img"
 if (-not (Test-Path $img)) {
     curl.exe -L -o os.bz2 https://mirror.ams1.nl.leaseweb.net/opnsense/releases/26.7/OPNsense-26.7-vga-amd64.img.bz2
     & 'C:\Program Files\7-Zip\7z.exe' e os.bz2 -y
+    # 7-Zip names a bare .bz2 payload "os"; give it the .img name back
+    if (-not (Test-Path $img) -and (Test-Path "$env:USERPROFILE\os")) {
+        Rename-Item "$env:USERPROFILE\os" $img
+    }
 }
 if (-not (Test-Path "$env:USERPROFILE\kindling-main")) {
     curl.exe -L -o k.zip https://github.com/dennis-kf0rlx/kindling/archive/refs/heads/main.zip
