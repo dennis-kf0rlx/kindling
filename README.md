@@ -285,6 +285,11 @@ The official way is to put a `config.xml` on a second USB stick and use
 OPNsense's importer. It's interactive, but it's supported:
 <https://docs.opnsense.org/manual/install.html>
 
+## AI disclosure
+
+AI note: I didn't write a line of code—I was too busy engineering the workflow
+and arguing with the LLM. Tested on a mini-PC and Proxmox.
+
 ## Credits
 
 OPNsense is a registered trademark of Deciso B.V. FreeBSD is a registered

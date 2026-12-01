@@ -35,10 +35,9 @@ the file was really unpacked, not just renamed.
 The image is unusual and the tool refuses to guess. Use a fresh, unmodified
 **vga** image from the OPNsense download page.
 
-**`replacement is N bytes but the on-disk file is only M bytes`**
-A new OPNsense release changed one of the small scripts the tool patches. This
-is not something you can fix locally; report it with the OPNsense version in the
-project's issue tracker.
+**`rc loader: replacement is N bytes but the on-disk file is only M bytes`**
+A new OPNsense release made `/etc/rc` smaller than the loader. This is not
+something you can fix locally; report it with the OPNsense version.
 
 **`EFI partition is full`**
 The image was already modified by something else. Use a fresh download.
