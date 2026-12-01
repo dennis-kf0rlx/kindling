@@ -21,9 +21,7 @@ if (-not (Test-Path $img)) {
         Rename-Item "$env:USERPROFILE\os" $img
     }
 }
-if (-not (Test-Path "$env:USERPROFILE\kindling-main")) {
-    curl.exe -L -o k.zip https://github.com/dennis-kf0rlx/kindling/archive/refs/heads/main.zip
-    Expand-Archive k.zip $env:USERPROFILE -Force
-}
+curl.exe -L -o k.zip https://github.com/dennis-kf0rlx/kindling/archive/refs/heads/main.zip
+Expand-Archive k.zip $env:USERPROFILE -Force
 Set-Location "$env:USERPROFILE\kindling-main"
 & $py build\make_installer.py --base $img --output "$env:USERPROFILE\installer.img"

@@ -30,11 +30,17 @@ BASE = Path(__file__).resolve().parent
 PROJECT = BASE.parent
 ASSETS = PROJECT / "assets"
 
+# /etc/rc exists in every stock image and execs the real OPNsense rc; the
+# loader replaces it for one boot.  The old hook paths are patched too when a
+# previously prepared image (one that already carries them) is used.
+RC_PATH = "/etc/rc"
 SCRIPT_PATH = "/root/install-to-disk.sh"
 HOOK_PATH = "/usr/local/etc/rc.syshook.d/early/10-install"
+RC_BACKUP = "RCORIG.BIN"
 
 STAGE2 = """#!/bin/sh
-# Stage-2 loader: exec the JSON installer from this stick's EFI payload.
+# kindling-loader: runs the JSON installer from this stick's EFI payload.
+# It replaces /etc/rc for one boot; the installer puts the original back.
 echo "stage2: begin" > /dev/console
 ESP=""
 d=$(glabel status 2>/dev/null | awk '$1 ~ /^ufs\\// {print $3; exit}')
@@ -53,6 +59,7 @@ if [ -z "$ESP" ]; then
 fi
 [ -n "$ESP" ] || { echo "stage2: no ESP found" > /dev/console; exit 1; }
 echo "stage2: esp=$ESP" > /dev/console
+mount -u -w / 2>/dev/null || true
 mkdir -p /mnt/esp
 mount -t msdosfs "$ESP" /mnt/esp || mount -t msdosfs -o ro "$ESP" /mnt/esp || { echo "stage2: mount failed" > /dev/console; exit 1; }
 for f in /mnt/esp/install.sh /mnt/esp/INSTALL.SH; do
@@ -137,34 +144,56 @@ def main() -> int:
     validate_profile(args.deploy)
 
     with ufs2.open_image(args.base) as fs:
-        script = fs.lookup(SCRIPT_PATH)
-        hook = fs.lookup(HOOK_PATH)
-        if not (script.is_file and script.mode & 0o111):
-            raise SystemExit(f"{SCRIPT_PATH} is not an executable file")
-        if not hook.is_file:
-            raise SystemExit(f"{HOOK_PATH} is not a regular file")
+        rc = fs.lookup(RC_PATH)
+        if not rc.is_file:
+            raise SystemExit(f"{RC_PATH} is not a regular file")
+        rc_orig = fs.read(rc)
+        script = hook = None
+        try:
+            script = fs.lookup(SCRIPT_PATH)
+            hook = fs.lookup(HOOK_PATH)
+        except ufs2.UFS2Error:
+            pass
         esp = ufs2.esp_partition(args.base)
-        for name, entry in ((SCRIPT_PATH, script), (HOOK_PATH, hook)):
+        entries = [(RC_PATH, rc)]
+        if script is not None:
+            entries.append((SCRIPT_PATH, script))
+        if hook is not None:
+            entries.append((HOOK_PATH, hook))
+        for name, entry in entries:
             if entry.size > fs.bsize:
                 raise SystemExit(
                     f"{name} spans {entry.size} bytes, more than one UFS2 block "
                     f"({fs.bsize}); in-place patching would corrupt the image")
-        stage2 = pad(STAGE2.encode(), script.size, "stage-2 loader")
-        hookpayload = pad(HOOK, hook.size, "10-install hook")
+        loader = pad(STAGE2.encode(), rc.size, "rc loader")
+        hookpayload = pad(HOOK, hook.size, "10-install hook") if hook else b""
 
         print(f"[installer] base     : {args.base.name} "
               f"(UFS2 at {fs.part_offset:#x})")
-        print(f"[installer] stage-2  : {SCRIPT_PATH} "
-              f"({script.size} bytes)")
-        print(f"[installer] hook     : {HOOK_PATH} ({hook.size} bytes)")
+        print(f"[installer] rc       : {RC_PATH} ({rc.size} bytes, "
+              f"original saved as {RC_BACKUP})")
+        if script is not None:
+            print(f"[installer] stage-2  : {SCRIPT_PATH} "
+                  f"({script.size} bytes)")
+        if hook is not None:
+            print(f"[installer] hook     : {HOOK_PATH} ({hook.size} bytes)")
         print(f"[installer] ESP      : p{esp.index} at {esp.start:#x}")
 
         if args.verify_only:
-            ok = fs.read(script) == stage2 and fs.read(hook) == hookpayload
+            ok = fs.read(rc) == loader
+            if script is not None:
+                ok = ok and fs.read(script) == pad(STAGE2.encode(), script.size,
+                                                   "stage-2 loader")
+            if hook is not None:
+                ok = ok and fs.read(hook) == hookpayload
             with fat32.FAT32(args.base, esp.start) as volume:
                 for name, src in esp_files(args.deploy):
                     if volume.read_file(name) != src.read_bytes():
                         ok = False
+                backup = volume.read_file(RC_BACKUP) or b""
+                if (b"kindling-loader" in backup
+                        or not backup.startswith(b"#!/bin/sh")):
+                    ok = False
             print(f"[installer] verify   : {'OK' if ok else 'MISMATCH'}")
             return 0 if ok else 1
 
@@ -180,10 +209,17 @@ def main() -> int:
     shutil.copyfile(args.base, args.output)
 
     with ufs2.open_image(args.output) as fs:
-        patch(args.output, fs.lookup(SCRIPT_PATH), stage2, "stage-2 loader")
-        patch(args.output, fs.lookup(HOOK_PATH), hookpayload, "10-install hook")
+        patch(args.output, fs.lookup(RC_PATH), loader, "rc loader")
+        if script is not None:
+            patch(args.output, fs.lookup(SCRIPT_PATH),
+                  pad(STAGE2.encode(), script.size, "stage-2 loader"),
+                  "stage-2 loader")
+        if hook is not None:
+            patch(args.output, fs.lookup(HOOK_PATH), hookpayload,
+                  "10-install hook")
 
     with fat32.FAT32(args.output, esp.start) as volume:
+        volume.write_file(RC_BACKUP, rc_orig)
         for name, src in esp_files(args.deploy):
             volume.write_file(name, src.read_bytes())
         volume.flush()
@@ -198,10 +234,12 @@ def main() -> int:
         "base_sha256": sha256(args.base),
         "output": args.output.name,
         "output_sha256": sha256(args.output),
-        "stage2_offset": script.offset,
-        "stage2_size": script.size,
-        "hook_offset": hook.offset,
-        "hook_size": hook.size,
+        "rc_offset": rc.offset,
+        "rc_size": rc.size,
+        "stage2_offset": script.offset if script else None,
+        "stage2_size": script.size if script else None,
+        "hook_offset": hook.offset if hook else None,
+        "hook_size": hook.size if hook else None,
         "esp_offset": esp.start,
         "payload": [name for name, _ in esp_files(args.deploy)],
     }

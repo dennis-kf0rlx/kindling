@@ -106,6 +106,11 @@ growfs -y "${DST}p${PART_IDX}" || true
 # --- apply profile ------------------------------------------------------------
 mkdir -p /mnt/target
 mount -t ufs "${DST}p${PART_IDX}" /mnt/target || fail "cannot mount the target"
+mkdir -p /mnt/target/conf
+if [ ! -f /mnt/target/conf/config.xml ]; then
+    cp /mnt/target/usr/local/etc/config.xml /mnt/target/conf/config.xml \
+        || fail "no default config.xml on the target"
+fi
 mkdir -p /mnt/target/usr/local/sbin
 cp "$APPLY" /mnt/target/usr/local/sbin/apply-deploy.py
 chmod 755 /mnt/target/usr/local/sbin/apply-deploy.py
@@ -127,7 +132,11 @@ for role in ("wan", "lan"):
 print("config: hostname=" + str(root.findtext("system/hostname")))
 PY
 
-# --- remove every installer entry point from the target ----------------------
+# --- put the real /etc/rc back and remove every installer entry point --------
+if [ -f "$HERE/RCORIG.BIN" ]; then
+    cp "$HERE/RCORIG.BIN" /mnt/target/etc/rc
+    chmod 644 /mnt/target/etc/rc
+fi
 rm -f /mnt/target/conf/deploy.json
 rm -f /mnt/target/etc/rc.local
 rm -f /mnt/target/root/install-to-disk.sh
@@ -139,7 +148,7 @@ done
 mkdir -p /mnt/esp
 if mount -t msdosfs "${DST}p1" /mnt/esp 2>/dev/null; then
     rm -f /mnt/esp/INSTALL.SH /mnt/esp/install.sh
-    rm -f /mnt/esp/APPLY.PY /mnt/esp/DEPLOY.JSN
+    rm -f /mnt/esp/APPLY.PY /mnt/esp/DEPLOY.JSN /mnt/esp/RCORIG.BIN
     rm -f /mnt/esp/deploy.json /mnt/esp/apply-deploy.py
     umount /mnt/esp
 fi
@@ -149,6 +158,7 @@ cp "$LOG" /mnt/target/var/log/deploy.log 2>/dev/null || true
 touch /mnt/target/root/.install-done
 sync
 umount /mnt/target || fail "cannot unmount the target"
+rmdir /mnt/target 2>/dev/null || true
 
 ACTION=$(read_json shutdown)
 case "${ACTION:-halt}" in
